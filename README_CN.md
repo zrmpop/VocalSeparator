@@ -32,7 +32,7 @@
    不确定的话在终端执行 `uname -m`：`arm64` 选 `VocalPeel.app`，`x86_64` 选 `VocalPeel-x86.app`。因为 PyQt5 只提供独立的 arm64 / x86_64 版本，无法做成一个通用二进制。
 
 2. 双击启动；如被系统拦截，右键 → 打开（应用为本地 ad-hoc 签名，未公证）。
-3. 按下一节准备一次分离引擎。
+3. 首次分离时会自动把内置引擎解压到用户目录（磁盘约 1.8GB，约 1 分钟），无需安装 Conda 或手动配置。
 4. 把文件拖进窗口，选择模型与输出格式，点击“开始分离”。
 
 默认输出到 `~/Music/VocalPeel`，可在界面里更改。
@@ -52,30 +52,30 @@
 
 下载进度会显示在界面进度条上。程序特意绕开了 Spleeter 自带的 Python 下载器——它在某些代理/TLS 环境下会失败。
 
-## 分离引擎
+## 分离引擎（内置，无需 Conda）
 
-App 已内置 Python、PyQt5、ffmpeg/ffprobe、样式和全部模型；实际分离调用外部的 [Spleeter](https://github.com/deezer/spleeter) 命令行工具，因此本机需先安装：
+每个 App 都带有一份完整的可移植 [Spleeter](https://github.com/deezer/spleeter) + TensorFlow 环境（压缩后约 460MB）。首次分离时会解压到用户可写目录：
 
-```bash
-conda create -n spleeter python=3.7
-conda activate spleeter
-pip install spleeter==2.4.0
+```
+~/Library/Application Support/VocalPeel/engine/
 ```
 
-程序按以下顺序查找命令：
+这是一次性步骤（磁盘约 1.8GB），进度会显示在界面上，之后全程离线运行。**无需自行安装 Conda、Python 或 Spleeter。**
 
-1. 环境变量 `SPLEETER_BIN`
-2. `PATH` 中的 `spleeter`
-3. `~/anaconda3/envs/spleeter/bin/spleeter`、`~/miniconda3/envs/spleeter/bin/spleeter`、`~/opt/anaconda3/envs/spleeter/bin/spleeter`
-4. App 内置的副本（如有）
+程序按以下顺序使用引擎：
 
-如果装在别的路径，可在启动前设置：
+1. 用户目录中的内置引擎（首次使用时解压）
+2. 环境变量 `SPLEETER_BIN`（可选覆盖）
+3. `PATH` 中的 `spleeter`
+4. 常见 Conda 目录（`~/anaconda3/envs/spleeter` 等），作为已有安装的兜底
+
+如果本机已有 Spleeter 且想改用它，可在启动前设置：
 
 ```bash
 launchctl setenv SPLEETER_BIN "$HOME/miniconda3/envs/spleeter/bin/spleeter"
 ```
 
-> Spleeter 命令行环境是 x86_64：Intel Mac 上原生运行，Apple Silicon 上通过 Rosetta 2 运行（首次可能提示安装）。界面则是各架构原生版本。曾尝试把 TensorFlow/Spleeter 完整打进 App，但受 x86_64 动态库限制不稳定，因此保留外部命令行依赖。
+> 内置引擎为 x86_64（TensorFlow 1.15）：Intel Mac 原生运行，Apple Silicon 通过 Rosetta 2 运行（系统会提示安装）。界面本身是各架构原生版本。引擎采用 `conda-pack` 打包而非 PyInstaller，以保留 TensorFlow 动态库的原始布局。
 
 ## 切换应用名称
 
@@ -160,7 +160,7 @@ python3 -m venv .venv
 
 ## 已知限制
 
-- Spleeter 命令行环境仍是外部依赖（见上文）。
+- 首次运行需解压内置引擎（磁盘约 1.8GB），Apple Silicon 需要 Rosetta 2。
 - 界面主体为中文；切到英文后窗口标题、副标题、关于窗口和按钮会变英文，详细控件标签仍为中文。
 - 分离效果取决于源音频质量，Spleeter 并非完美的音源分离器。
 

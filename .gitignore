@@ -1,16 +1,19 @@
 # 本地环境与打包中间产物
 .venv/
 build/
+build_x86/
 dist/
+dist_x86/
 outputs/
 __pycache__/
 *.pyc
 *.spec
 *.iconset/
 
-# 大文件不入库：App 与模型请通过 GitHub Releases 分发
+# 大文件不入库：App、模型与引擎压缩包请通过 GitHub Releases 分发
 *.app/
 models/
+spleeter-engine.tar.gz
 
 # macOS
 .DS_Store

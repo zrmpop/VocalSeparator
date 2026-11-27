@@ -61,7 +61,11 @@ else:
 BASE_DIR = RESOURCE_DIR
 BUNDLED_MODELS_DIR = RESOURCE_DIR / "models"
 # 运行时模型放在用户可写目录，避免 App 装在 /Applications 时无法写入或下载。
-MODELS_DIR = Path.home() / "Library" / "Application Support" / "VocalPeel" / "models"
+APP_SUPPORT_DIR = Path.home() / "Library" / "Application Support" / "VocalPeel"
+MODELS_DIR = APP_SUPPORT_DIR / "models"
+# 内置分离引擎：conda-pack 打包的完整 Spleeter/TensorFlow 环境（x86_64，Rosetta 2 自动转译）。
+ENGINE_DIR = APP_SUPPORT_DIR / "engine"
+BUNDLED_ENGINE_ARCHIVE = RESOURCE_DIR / "spleeter-engine.tar.gz"
 OUTPUT_DIR = Path.home() / "Music" / "VocalPeel" if FROZEN else APP_ROOT / "outputs"
 
 MODEL_DOWNLOAD_BASE = "https://github.com/deezer/spleeter/releases/download/v1.4.0"
@@ -111,9 +115,35 @@ def brand_name(lang=None) -> str:
     names = BRANDING["names"]
     return str(names.get(lang, names.get("en", "VocalPeel")))
 
+def engine_spleeter_bin() -> Path:
+    """用户目录里内置引擎的 spleeter 命令。"""
+    return ENGINE_DIR / "bin" / "spleeter"
+
+
+def engine_python_bin() -> Path:
+    """内置引擎的 python 解释器（路径含空格时需用它执行脚本）。"""
+    return ENGINE_DIR / "bin" / "python"
+
+
+def spleeter_launch_command():
+    """返回启动 spleeter 的命令前缀。内置引擎用 python 执行脚本，避免 shebang 路径空格问题。"""
+    if engine_ready():
+        return [str(engine_python_bin()), str(engine_spleeter_bin())]
+    return [str(SPLEETER_BIN)]
+
+
+def engine_ready() -> bool:
+    """内置引擎是否已解压并可用。"""
+    return (
+        (ENGINE_DIR / "bin" / "python").exists()
+        and (ENGINE_DIR / ".probe").exists()
+        and engine_spleeter_bin().exists()
+    )
+
+
 def find_spleeter() -> Path:
-    """按环境变量、PATH、常见 conda 目录的顺序定位 spleeter 命令。"""
-    candidates = []
+    """按内置引擎、环境变量、PATH、常见 conda 目录的顺序定位 spleeter 命令。"""
+    candidates = [engine_spleeter_bin()]
     configured = os.environ.get("SPLEETER_BIN")
     if configured:
         candidates.append(Path(configured).expanduser())
@@ -225,10 +255,17 @@ STRINGS = {
     "dlg.quit_text": ("任务尚未完成，确定退出吗？", "The task is not finished yet. Quit anyway?"),
     "log.error": ("[错误] {message}", "[Error] {message}"),
     "worker.spleeter_missing": ("找不到 Spleeter 环境或模型配置文件，请检查安装。", "Spleeter environment or model config not found. Please check the installation."),
+    "worker.engine_failed": ("内置分离引擎准备失败", "Failed to prepare the built-in separation engine"),
     "worker.model_failed": ("模型准备失败", "Failed to prepare the model"),
     "worker.mkdir_failed": ("无法创建输出目录：{exc}", "Cannot create output folder: {exc}"),
     "worker.process_failed": ("分离进程异常退出", "Separation process exited unexpectedly"),
     "worker.no_outputs": ("分离结束但未找到输出文件", "Separation finished but no output files were found"),
+    "engine.extracting": ("首次使用，正在解压内置分离引擎（{size}）…", "First run: extracting the built-in engine ({size})…"),
+    "engine.extract_failed": ("解压内置引擎失败：{exc}", "Failed to extract the built-in engine: {exc}"),
+    "engine.ready_log": ("内置分离引擎已就绪", "Built-in separation engine is ready"),
+    "engine.missing": ("未找到分离引擎，请安装 Spleeter 或重新下载完整安装包。", "No separation engine found. Install Spleeter or re-download the full installer."),
+    "detail.preparing_engine": ("正在准备内置分离引擎…", "Preparing the built-in separation engine…"),
+    "detail.preparing_engine_pct": ("正在解压内置分离引擎… {pct}%", "Extracting the built-in engine… {pct}%"),
     "model.mkdir_failed": ("无法创建模型目录：{exc}", "Cannot create model folder: {exc}"),
     "model.copy_failed": ("复制内置模型失败：{exc}", "Failed to copy the bundled model: {exc}"),
     "model.size_unknown": ("约 70–190MB", "about 70–190 MB"),
@@ -331,6 +368,73 @@ def _curl_head_size(url: str) -> int:
         return int(sizes[-1]) if sizes else 0
     except (OSError, subprocess.SubprocessError, ValueError):
         return 0
+
+
+def ensure_engine(progress_cb=None, log_cb=None, cancel_cb=None):
+    """确保内置 Spleeter 引擎在用户目录就绪；无内置包时回退到外部安装。
+    返回 (是否可用, 说明)。"""
+    if engine_ready():
+        return True, "ready"
+
+    if not BUNDLED_ENGINE_ARCHIVE.exists():
+        # 没有内置包（源码运行场景）：交给外部 conda / PATH 里的 spleeter。
+        external = Path(os.environ.get("SPLEETER_BIN", "")).expanduser() if os.environ.get("SPLEETER_BIN") else None
+        if external and external.exists():
+            return True, "external"
+        which = shutil.which("spleeter")
+        if which:
+            return True, "external"
+        for base in (Path.home() / "anaconda3", Path.home() / "miniconda3", Path.home() / "opt" / "anaconda3"):
+            if (base / "envs" / "spleeter" / "bin" / "spleeter").exists():
+                return True, "external"
+        return False, tr("engine.missing")
+
+    if log_cb:
+        log_cb(tr("engine.extracting", size=human_size(BUNDLED_ENGINE_ARCHIVE.stat().st_size)))
+    staging = APP_SUPPORT_DIR / ".engine-extracting"
+    try:
+        if staging.exists():
+            shutil.rmtree(staging)
+        staging.mkdir(parents=True, exist_ok=True)
+        with tarfile.open(BUNDLED_ENGINE_ARCHIVE, "r:gz") as archive:
+            members = archive.getmembers()
+            total = max(len(members), 1)
+            for index, member in enumerate(members, 1):
+                if cancel_cb and cancel_cb():
+                    shutil.rmtree(staging, ignore_errors=True)
+                    return False, "cancelled"
+                if sys.version_info >= (3, 12):
+                    archive.extract(member, staging, filter="tar")
+                else:
+                    archive.extract(member, staging)
+                if progress_cb and index % 50 == 0:
+                    progress_cb(min(int(index * 100 / total), 95))
+        if progress_cb:
+            progress_cb(96)
+
+        python_bin = staging / "bin" / "python"
+        unpack_script = staging / "bin" / "conda-unpack"
+        if unpack_script.exists() and python_bin.exists():
+            subprocess.run(
+                [str(python_bin), str(unpack_script)],
+                env={**os.environ, "CONDA_PREFIX": str(staging)},
+                capture_output=True,
+                text=True,
+                timeout=300,
+            )
+        if ENGINE_DIR.exists():
+            shutil.rmtree(ENGINE_DIR)
+        staging.rename(ENGINE_DIR)
+        (ENGINE_DIR / ".probe").write_text("OK", encoding="utf-8")
+        if progress_cb:
+            progress_cb(100)
+    except (tarfile.TarError, OSError, subprocess.SubprocessError) as exc:
+        shutil.rmtree(staging, ignore_errors=True)
+        return False, tr("engine.extract_failed", exc=exc)
+
+    if log_cb:
+        log_cb(tr("engine.ready_log"))
+    return True, "extracted"
 
 
 def ensure_model(model_key, progress_cb=None, log_cb=None, cancel_cb=None):
@@ -505,6 +609,37 @@ class SeparationWorker(QThread):
         self._stopping = False
 
     def run(self):
+        global SPLEETER_BIN, SPLEETER_BIN_DIR, FFPROBE_BIN, SPLEETER_CONFIGS
+
+        # 首次使用时解压内置引擎（含 Spleeter + TensorFlow），无需用户安装 conda。
+        def engine_progress(percent):
+            if percent <= 95:
+                self.model_progress.emit(self.model_key, percent)
+
+        self.model_preparing.emit(self.model_key)
+        engine_ok, engine_msg = ensure_engine(
+            progress_cb=engine_progress,
+            log_cb=lambda line: self.log_line.emit(line),
+            cancel_cb=lambda: self._stopping,
+        )
+        if self._stopping:
+            self.all_finished.emit()
+            return
+        if not engine_ok:
+            self.file_failed.emit(-1, engine_msg or tr("worker.engine_failed"))
+            self.all_finished.emit()
+            return
+        if engine_msg == "extracted":
+            # 引擎刚就绪：重新定位命令、配置与 ffprobe（原来是模块加载时算的）。
+            SPLEETER_BIN = engine_spleeter_bin()
+            SPLEETER_BIN_DIR = SPLEETER_BIN.parent
+            FFPROBE_BIN = SPLEETER_BIN_DIR / "ffprobe"
+            if not FFPROBE_BIN.exists():
+                FFPROBE_BIN = RESOURCE_DIR / "bin" / "ffprobe"
+            SPLEETER_CONFIGS = SPLEETER_BIN_DIR.parent / "lib" / "python3.7" / "site-packages" / "spleeter" / "resources"
+            if not SPLEETER_CONFIGS.exists():
+                SPLEETER_CONFIGS = RESOURCE_DIR / "spleeter_resources"
+
         model = MODELS[self.model_key]
         config = SPLEETER_CONFIGS / model["config"]
         if not SPLEETER_BIN.exists() or not config.exists():
@@ -550,8 +685,7 @@ class SeparationWorker(QThread):
                 self.file_failed.emit(index, tr("worker.mkdir_failed", exc=exc))
                 continue
 
-            command = [
-                str(SPLEETER_BIN),
+            command = spleeter_launch_command() + [
                 "separate",
                 "-p", str(config),
                 "-i", str(source),
@@ -1014,14 +1148,16 @@ class MainWindow(QMainWindow):
         self.progress_key = "progress.preparing"
         self.progress.setFormat(tr("progress.preparing"))
         self.progress.setValue(0)
-        self._set_detail("detail.preparing", key=key)
+        detail_key = "detail.preparing_engine" if not engine_ready() else "detail.preparing"
+        self._set_detail(detail_key, key=key)
         self._set_status("status.preparing")
         self.model_status.setText(tr("model.preparing"))
         self.model_status.setStyleSheet("color: #2F6FED;")
 
     def _on_model_progress(self, key, percent):
         self.progress.setValue(max(0, min(100, percent)))
-        self._set_detail("detail.preparing_pct", key=key, pct=percent)
+        detail_key = "detail.preparing_engine_pct" if not engine_ready() else "detail.preparing_pct"
+        self._set_detail(detail_key, key=key, pct=percent)
         if percent >= 100:
             self.model_status.setText(tr("model.prepared"))
             self.model_status.setStyleSheet("color: #2A8A55;")

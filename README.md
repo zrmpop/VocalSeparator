@@ -32,7 +32,7 @@
    Both are self-contained GUI bundles. If you are unsure, run `uname -m` in Terminal: `arm64` → use `VocalPeel.app`, `x86_64` → use `VocalPeel-x86.app`. A single universal2 build is not possible because PyQt5 ships separate arm64/x86_64 wheels.
 
 2. Double-click to launch. If macOS blocks it, right-click → **Open** (the app is ad-hoc signed, not notarized).
-3. Set up the separation engine once (see below).
+3. On first separation, the app unpacks the built-in engine into your user folder (about 1.8 GB on disk, ~1 minute). No Conda or manual setup needed.
 4. Drag files onto the drop area, choose model and format, then click **Start separation**.
 
 Outputs go to `~/Music/VocalPeel` by default and can be changed in the app.
@@ -52,30 +52,30 @@ On first use of a model, VocalPeel will automatically:
 
 The download progress is shown in the app's progress bar. Spleeter's own Python downloader is intentionally bypassed — it fails behind some TLS/proxy setups.
 
-## Separation engine
+## Separation engine (built in — no Conda required)
 
-The GUI bundles Python, PyQt5, ffmpeg/ffprobe, styles and all models. The actual separation is performed by the external [Spleeter](https://github.com/deezer/spleeter) CLI, so it must be available on your machine:
+Each app bundles a complete, portable [Spleeter](https://github.com/deezer/spleeter) + TensorFlow environment as a compressed archive (about 460 MB). On the first separation the app extracts it to a writable user folder:
 
-```bash
-conda create -n spleeter python=3.7
-conda activate spleeter
-pip install spleeter==2.4.0
+```
+~/Library/Application Support/VocalPeel/engine/
 ```
 
-The app searches for the CLI in this order:
+This is a one-time step (~1.8 GB on disk) with live progress in the app; everything then runs fully offline. You do **not** need to install Conda, Python or Spleeter yourself.
 
-1. `SPLEETER_BIN` environment variable
-2. `spleeter` on `PATH`
-3. `~/anaconda3/envs/spleeter/bin/spleeter`, `~/miniconda3/envs/spleeter/bin/spleeter`, `~/opt/anaconda3/envs/spleeter/bin/spleeter`
-4. A bundled copy (if present)
+The app resolves the engine in this order:
 
-If your installation lives elsewhere, set the variable before launching:
+1. The built-in engine in `~/Library/Application Support/VocalPeel/engine/` (extracted on first use)
+2. `SPLEETER_BIN` environment variable (optional override)
+3. `spleeter` on `PATH`
+4. Common Conda locations (`~/anaconda3/envs/spleeter`, etc.) — kept as a fallback for existing installations
+
+If you already have Spleeter installed elsewhere and want to use it, set the variable before launching:
 
 ```bash
 launchctl setenv SPLEETER_BIN "$HOME/miniconda3/envs/spleeter/bin/spleeter"
 ```
 
-> The Spleeter CLI environment is x86_64. It runs natively on Intel and under Rosetta 2 on Apple Silicon (install Rosetta if prompted). The GUI is native for each architecture. Fully bundling TensorFlow/Spleeter into the .app was attempted but is not reliable due to x86_64 dynamic libraries, so the external CLI is still required.
+> The built-in engine is x86_64 (TensorFlow 1.15). It runs natively on Intel and under Rosetta 2 on Apple Silicon — macOS will offer to install Rosetta if needed. The GUI itself is native for each architecture. The engine was packaged with `conda-pack` rather than PyInstaller to keep TensorFlow's dynamic libraries intact.
 
 ## Switching the language / app name
 
@@ -160,7 +160,7 @@ Models are copied from the app bundle to `~/Library/Application Support/VocalPee
 
 ## Known limitations
 
-- The Spleeter CLI environment is still an external dependency (see above).
+- First run extracts the built-in engine (~1.8 GB on disk) and needs a few moments; Rosetta 2 is required on Apple Silicon.
 - The interface is fully bilingual — all labels, progress messages, status texts and dialogs switch between English and Chinese with the **EN / ZH** button.
 - Separation quality depends on the source material; Spleeter is not a perfect source separator.
 
