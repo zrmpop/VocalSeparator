@@ -10,10 +10,20 @@ __pycache__/
 *.spec
 *.iconset/
 
+# 构建产物与中间目录
+build_v2/
+dist_v2/
+build_v2_x86/
+dist_v2_x86/
+x86_res/
+
 # 大文件不入库：App、模型与引擎压缩包请通过 GitHub Releases 分发
 *.app/
 models/
 spleeter-engine.tar.gz
+onnx_helper/
+onnx_models/
+bin/
 
 # macOS
 .DS_Store

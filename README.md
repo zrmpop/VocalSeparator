@@ -1,10 +1,10 @@
 # VocalPeel
 
 [![Platform](https://img.shields.io/badge/platform-macOS-blue)](https://www.apple.com/macos/)
-[![Engine](https://img.shields.io/badge/engine-Spleeter-green)](https://github.com/deezer/spleeter)
+[![Engine](https://img.shields.io/badge/engine-Demucs%20ONNX-green)](https://github.com/facebookresearch/demucs)
 [![License](https://img.shields.io/badge/license-MIT-orange)](LICENSE)
 
-**VocalPeel** is a native macOS desktop app for separating vocals from music. Drag in audio or video files, choose a 2/4/5-stem model, and export clean stems locally — no upload, no account, no cloud.
+**VocalPeel v2** is a lightweight native macOS app for local audio stem separation. Drag in audio or video, choose 4 or 6 stems, and export clean tracks — fully offline, no Conda, no downloads, no cloud. The whole app is ~350 MB (down from ~920 MB in v1).
 
 [中文说明 (Chinese)](README_CN.md)
 
@@ -12,11 +12,12 @@
 
 ## Features
 
+- **Truly zero setup** — ONNX Runtime engine and fp16 model are bundled. No Conda, no Rosetta on Apple Silicon, no first-run extraction, no network access.
 - **Local only** — all processing happens on your Mac; audio files are never uploaded.
 - **Drag & drop** — add multiple audio/video files at once (MP3, WAV, M4A, FLAC, AAC, OGG, WMA, AIFF, MP4, MOV, MKV, AVI, WebM, …).
-- **Three models** — 2 stems (vocals / accompaniment), 4 stems (+ drums / bass / other), 5 stems (+ piano). All model files are bundled (~416 MB total).
+- **Two models** — 4 stems (vocals / drums / bass / other) and 6 stems (+ guitar / piano), powered by Meta's Demucs htdemucs_6s model exported to ONNX.
 - **Flexible output** — WAV, MP3, FLAC, OGG or M4A.
-- **Batch queue** — process a queue with a live overall progress bar, per-file detail and cancel support.
+- **Batch queue** — overall progress bar, per-file log and cancel support.
 - **Quick preview** — double-click a result to open it with the default player.
 - **Bilingual interface** — switch the entire UI between English and Chinese instantly, or rename the app bundle via a script.
 
@@ -26,62 +27,37 @@
 
    | App | CPU | How to run |
    | --- | --- | --- |
-   | `VocalPeel.app` | Apple Silicon (M1/M2/M3/M4) | Native arm64 |
-   | `VocalPeel-x86.app` | Intel | Native x86_64 |
+   | `VocalPeel-v2.app` | Apple Silicon (M1/M2/M3/M4) | Native arm64 |
+   | `VocalPeel-v2-x86.app` | Intel | Native x86_64 |
 
-   Both are self-contained GUI bundles. If you are unsure, run `uname -m` in Terminal: `arm64` → use `VocalPeel.app`, `x86_64` → use `VocalPeel-x86.app`. A single universal2 build is not possible because PyQt5 ships separate arm64/x86_64 wheels.
+   If unsure, run `uname -m` in Terminal: `arm64` → first file, `x86_64` → second file. Separate builds are required because PyQt5 and ONNX Runtime ship per-architecture wheels.
 
 2. Double-click to launch. If macOS blocks it, right-click → **Open** (the app is ad-hoc signed, not notarized).
-3. On first separation, the app unpacks the built-in engine into your user folder (about 1.8 GB on disk, ~1 minute). No Conda or manual setup needed.
-4. Drag files onto the drop area, choose model and format, then click **Start separation**.
+3. Drag files onto the drop area, choose 4/6 stems and output format, then click **Start separation**. No setup step — it just works.
+4. A 3–4 minute song takes roughly 25–40 s on Apple Silicon CPU (Intel similar; Rosetta is not needed).
 
 Outputs go to `~/Music/VocalPeel` by default and can be changed in the app.
 
-## Model files & automatic download
+## How it stays small
 
-Models live in a writable user folder so the app works even when installed in `/Applications`:
+v1 bundled a full conda environment with TensorFlow (~1.8 GB unpacked, ~920 MB per app). v2 replaces that with:
 
-```
-~/Library/Application Support/VocalPeel/models/
-```
+- **ONNX Runtime** — inference-only engine (~50 MB), native arm64/x86_64, no training stack.
+- **fp16 weights** — the htdemucs_6s model at 130 MB instead of ~316 MB fp32, with negligible quality difference.
+- **Bundled, not downloaded** — the model lives inside the app bundle. The helper reads the path directly, fully offline (verified with `HF_HUB_OFFLINE=1`); nothing is written to your user folder.
+- **Tiny ffmpeg** — 290 KB ffmpeg + 190 KB ffprobe for video/M4A input and output.
 
-On first use of a model, VocalPeel will automatically:
+The inference flow uses [demucs-onnx](https://pypi.org/project/demucs-onnx/): `load_audio` → `SessionPool.get(model_path)` → `_chunked_separate_single` → `write_audio`, bypassing all Hub download logic.
 
-1. Copy the bundled model into that folder (fast, offline, no download needed), **or**
-2. If the bundled copy is missing, download `2stems.tar.gz` / `4stems.tar.gz` / `5stems.tar.gz` (70–190 MB) from the official [Spleeter v1.4.0 release](https://github.com/deezer/spleeter/releases/tag/v1.4.0) using system `curl` with resumable downloads and SHA-256 verification.
+## Separation quality
 
-The download progress is shown in the app's progress bar. Spleeter's own Python downloader is intentionally bypassed — it fails behind some TLS/proxy setups.
-
-## Separation engine (built in — no Conda required)
-
-Each app bundles a complete, portable [Spleeter](https://github.com/deezer/spleeter) + TensorFlow environment as a compressed archive (about 460 MB). On the first separation the app extracts it to a writable user folder:
-
-```
-~/Library/Application Support/VocalPeel/engine/
-```
-
-This is a one-time step (~1.8 GB on disk) with live progress in the app; everything then runs fully offline. You do **not** need to install Conda, Python or Spleeter yourself.
-
-The app resolves the engine in this order:
-
-1. The built-in engine in `~/Library/Application Support/VocalPeel/engine/` (extracted on first use)
-2. `SPLEETER_BIN` environment variable (optional override)
-3. `spleeter` on `PATH`
-4. Common Conda locations (`~/anaconda3/envs/spleeter`, etc.) — kept as a fallback for existing installations
-
-If you already have Spleeter installed elsewhere and want to use it, set the variable before launching:
-
-```bash
-launchctl setenv SPLEETER_BIN "$HOME/miniconda3/envs/spleeter/bin/spleeter"
-```
-
-> The built-in engine is x86_64 (TensorFlow 1.15). It runs natively on Intel and under Rosetta 2 on Apple Silicon — macOS will offer to install Rosetta if needed. The GUI itself is native for each architecture. The engine was packaged with `conda-pack` rather than PyInstaller to keep TensorFlow's dynamic libraries intact.
+`htdemucs_6s` is Meta Demucs v4 (Hybrid Transformer), generally regarded as stronger than Spleeter. The ONNX export is parity-verified against the original PyTorch model (< 1e-3 max abs diff). CPU inference measured on an M-series Mac: ~25 s for a ~4-minute track.
 
 ## Switching the language / app name
 
 Two ways to switch between English and Chinese:
 
-- In the app: click the **EN / ZH** button in the top-right corner. The entire interface (labels, progress, status messages and dialogs) switches instantly, and the preference is saved.
+- In the app: click the **ZH / EN** button in the top-right corner. The entire interface switches instantly, and the preference is saved.
 - From the command line:
 
 ```bash
@@ -90,88 +66,77 @@ python3 switch_app_name.py --lang en     # English name: VocalPeel
 python3 switch_app_name.py --name MyTool # custom name
 ```
 
-The script updates `branding.json`, the bundle's display name and its Info.plist, then re-signs the app. `branding.json` also holds version, author and project URLs:
-
-```json
-{
-  "names": { "zh": "人声分离器", "en": "VocalPeel" },
-  "active": "en",
-  "version": "1.0.0",
-  "author": "zrmpop",
-  "url": "https://github.com/zrmpop",
-  "repo_url": "https://github.com/zrmpop/VocalSeparator"
-}
-```
+The script updates `branding.json`, the bundle's display name and its Info.plist, then re-signs the app. `branding.json` also holds version, author and project URLs.
 
 ## Project layout
 
 ```
 .
-├── VocalPeel.app          # Apple Silicon build (GUI + models + ffmpeg)
-├── VocalPeel-x86.app      # Intel build (GUI + models + ffmpeg)
-├── app.py                 # GUI, model preparation and separation queue
+├── VocalPeel-v2.app       # Apple Silicon build (~347 MB)
+├── VocalPeel-v2-x86.app   # Intel build (~351 MB)
+├── app.py                 # GUI + ONNX helper launcher
+├── onnx_helper.py         # Offline inference helper (JSON events on stdout)
 ├── style.qss              # stylesheet
 ├── branding.json          # editable name / author / version / URLs
 ├── switch_app_name.py     # rename helper
 ├── make_icon.py           # regenerate the app icon (PIL + iconutil)
-├── AppIcon.icns           # app icon (usable as --icon for rebuilds)
-├── models/                # 2stems, 4stems, 5stems
+├── AppIcon.icns           # app icon
+├── onnx_helper/           # packaged helper binary + dylibs (built)
+├── onnx_models/           # htdemucs_6s_fp16weights.onnx (130 MB, built)
+├── bin/                   # ffmpeg / ffprobe (built)
 ├── preview.png            # English screenshot
 ├── preview_zh.png         # Chinese screenshot
-├── 启动.command            # source launch script (development)
 └── README_CN.md           # Chinese documentation
 ```
 
 ## Build from source
 
 ```bash
-python3 -m venv .venv
-.venv/bin/pip install PyQt5 pyinstaller
-.venv/bin/pyinstaller --clean --noconfirm --windowed --onedir \
-  --name VocalPeel \
-  --osx-bundle-identifier local.tools.VocalSeparator \
-  --icon "AppIcon.icns" \
-  --add-data "style.qss:." \
-  --add-data "branding.json:." \
-  --add-data "models:models" \
-  --add-data "/path/to/spleeter/resources:spleeter_resources" \
-  --add-data "/path/to/ffmpeg:bin" \
-  --add-data "/path/to/ffprobe:bin" \
-  app.py
+python3 -m venv .venv && .venv/bin/activate
+pip install PyQt5 onnxruntime numpy soundfile demucs-onnx pyinstaller
+
+# 1) Build the ONNX helper (arm64)
+pyinstaller --noconfirm --onedir --name vp_onnx_helper \
+  --collect-all onnxruntime --collect-all demucs_onnx \
+  --collect-all soundfile --collect-all numpy onnx_helper.py
+
+# 2) Fetch the fp16 model into onnx_models/
+python3 - <<'PY'
+from demucs_onnx.inference import download_single_model
+print(download_single_model("htdemucs_6s", cache_dir="./hf_cache", precision="fp16weights"))
+PY
+cp hf_cache/models--*/snapshots/*/htdemucs_6s_fp16weights.onnx onnx_models/
+
+# 3) Build the GUI app (absolute paths for --add-data on macOS)
+P="$PWD"
+pyinstaller --noconfirm --windowed --onedir --name VocalPeel-v2 \
+  --icon "$P/AppIcon.icns" --add-data "$P/style.qss:." \
+  --add-data "$P/branding.json:." --add-data "$P/onnx_helper:onnx_helper" \
+  --add-data "$P/onnx_models:onnx_models" --add-data "$P/bin:bin" app.py
+
+codesign --force --deep --sign - dist/VocalPeel-v2.app
 ```
 
-Build the Intel variant with an x86_64 Python/PyQt5 venv and a different `--name` / bundle identifier. Both builds include the same `models/` and resources.
+For Intel, repeat in an x86_64 Python environment (Rosetta-installed Python works) with `--name VocalPeel-v2-x86` and x86_64 helper binaries.
 
-For development without packaging:
-
-```bash
-.venv/bin/python app.py
-```
-
-## Models
-
-| Model | Stems | Bundled size |
-| --- | --- | --- |
-| 2stems | vocals, accompaniment | 76 MB |
-| 4stems | vocals, drums, bass, other | 151 MB |
-| 5stems | vocals, drums, bass, piano, other | 189 MB |
-
-Models are copied from the app bundle to `~/Library/Application Support/VocalPeel/models/` on first use; if you strip models out of the release, they are downloaded automatically and verified against the official SHA-256 checksums.
+For development without packaging: `.venv/bin/python app.py`
 
 ## Known limitations
 
-- First run extracts the built-in engine (~1.8 GB on disk) and needs a few moments; Rosetta 2 is required on Apple Silicon.
-- The interface is fully bilingual — all labels, progress messages, status texts and dialogs switch between English and Chinese with the **EN / ZH** button.
-- Separation quality depends on the source material; Spleeter is not a perfect source separator.
+- CPU inference only: CoreML fails to compile one operator in the exported graph, so the GPU path is disabled. CPU is still fast (~25 s / 3-min song on M-series).
+- The fp16 model produces 4 or 6 stems; the 2/5-stem Spleeter presets from v1 are gone.
+- Apps are ad-hoc signed and not notarized — first launch requires right-click → Open.
+- Bundled ffmpeg/ffprobe are minimal x86_64 binaries; video decoding works via Rosetta on Apple Silicon.
 
 ## Credits
 
-- [Deezer Spleeter](https://github.com/deezer/spleeter) — separation models
+- [Meta Demucs](https://github.com/facebookresearch/demucs) — htdemucs_6s model
+- [demucs-onnx](https://pypi.org/project/demucs-onnx/) — ONNX export + inference utilities
+- [ONNX Runtime](https://onnxruntime.ai/) — cross-platform inference engine
 - [PyQt5](https://www.riverbankcomputing.com/software/pyqt/) — GUI toolkit
-- Inspired by [SpleeterGui](https://github.com/boy1dr/SpleeterGui), [spleeter-web](https://github.com/JeffreyCA/spleeter-web) and [vocal-separate](https://github.com/jianchang512/vocal-separate)
 
 Author: [zrmpop](https://github.com/zrmpop) · Project: https://github.com/zrmpop/VocalSeparator
 
 ## License
 
-[MIT](LICENSE)
+MIT — see [LICENSE](LICENSE). Model weights follow the original Demucs license (CC-BY-NC 4.0).

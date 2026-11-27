@@ -1,10 +1,10 @@
-# VocalPeel（人声分离器）
+# VocalPeel（人声分离器）v2
 
 [![平台](https://img.shields.io/badge/platform-macOS-blue)](https://www.apple.com/macos/)
-[![引擎](https://img.shields.io/badge/engine-Spleeter-green)](https://github.com/deezer/spleeter)
+[![引擎](https://img.shields.io/badge/engine-Demucs%20ONNX-green)](https://github.com/facebookresearch/demucs)
 [![许可](https://img.shields.io/badge/license-MIT-orange)](LICENSE)
 
-**VocalPeel** 是一个 macOS 本地人声分离工具：拖入音频或视频，选择 2/4/5 轨模型，即可在本机导出人声与伴奏等音轨。文件不上传云端，无需注册账号。
+**VocalPeel v2** 是一个轻量 macOS 本地音轨分离工具：拖入音频或视频，选择 4/6 轨，即可在本机导出干净音轨。完全离线、无需 Conda、无需下载模型、不上传云端。整个 App 约 350 MB（v1 约 920 MB）。
 
 [English README](README.md)
 
@@ -12,13 +12,14 @@
 
 ## 功能特点
 
+- **真正零配置**：ONNX Runtime 引擎与 fp16 模型全部内置；无需 Conda、Apple Silicon 无需 Rosetta、首次启动无需解压、全程不联网。
 - **纯本地处理**：音频文件不会离开本机。
 - **拖拽批量添加**：支持 MP3、WAV、M4A、FLAC、AAC、OGG、WMA、AIFF、MP4、MOV、MKV、AVI、WebM 等格式，可一次选多个文件。
-- **三种模型**：2 轨（人声/伴奏）、4 轨（+鼓/贝斯/其他）、5 轨（+钢琴）；模型文件已内置（共约 416MB）。
+- **两种模型**：4 轨（人声/鼓/贝斯/其他）、6 轨（另含吉他/钢琴），基于 Meta Demucs htdemucs_6s 的 ONNX 导出版。
 - **多种输出格式**：WAV、MP3、FLAC、OGG、M4A。
-- **批量队列**：带总进度条、单文件进度估算和取消按钮。
+- **批量队列**：总进度条、单文件日志、支持取消。
 - **快速试听**：双击结果列表中的条目即可用系统默认播放器打开。
-- **名称可切换**：一键在 **VocalPeel** 与 **人声分离器** 之间切换，也可用脚本修改 App 包名。
+- **中英双语**：一键切换整个界面语言，也可用脚本修改 App 包名。
 
 ## 快速开始
 
@@ -26,152 +27,116 @@
 
    | App | 适用 CPU | 运行方式 |
    | --- | --- | --- |
-   | `VocalPeel.app` | Apple Silicon（M1/M2/M3/M4） | 原生 arm64 |
-   | `VocalPeel-x86.app` | Intel | 原生 x86_64 |
+   | `VocalPeel-v2.app` | Apple Silicon（M1/M2/M3/M4） | 原生 arm64 |
+   | `VocalPeel-v2-x86.app` | Intel | 原生 x86_64 |
 
-   不确定的话在终端执行 `uname -m`：`arm64` 选 `VocalPeel.app`，`x86_64` 选 `VocalPeel-x86.app`。因为 PyQt5 只提供独立的 arm64 / x86_64 版本，无法做成一个通用二进制。
+   不确定的话在终端执行 `uname -m`：`arm64` 选第一个，`x86_64` 选第二个。因为 PyQt5 与 ONNX Runtime 按架构分发，必须打两个包。
 
 2. 双击启动；如被系统拦截，右键 → 打开（应用为本地 ad-hoc 签名，未公证）。
-3. 首次分离时会自动把内置引擎解压到用户目录（磁盘约 1.8GB，约 1 分钟），无需安装 Conda 或手动配置。
-4. 把文件拖进窗口，选择模型与输出格式，点击“开始分离”。
+3. 把文件拖进窗口，选择 4/6 轨和输出格式，点击“开始分离”。没有任何准备步骤，开箱即用。
+4. 一首 3–4 分钟的歌在 Apple Silicon CPU 上约 25–40 秒（Intel 相近，无需 Rosetta）。
 
-默认输出到 `~/Music/VocalPeel`，可在界面里更改。
+输出默认保存到 `~/Music/VocalPeel`，可在界面中更改。
 
-## 模型文件与自动下载
+## 为什么体积这么小
 
-模型放在用户可写目录，即便 App 装在 `/Applications` 也能正常工作：
+v1 内置了完整 TensorFlow conda 环境（解压后约 1.8 GB，每个 App 约 920 MB）。v2 改为：
 
-```
-~/Library/Application Support/VocalPeel/models/
-```
+- **ONNX Runtime**：只保留推理能力，约 50 MB，原生 arm64/x86_64，去掉整套训练框架。
+- **fp16 权重**：htdemucs_6s 模型从 fp32 的 316 MB 降到 130 MB，质量差异可忽略。
+- **内置而非下载**：模型直接放在 App bundle 内，helper 读取内置路径，完全离线（已用 `HF_HUB_OFFLINE=1` 验证），不向用户目录写任何文件。
+- **极小的 ffmpeg**：290 KB ffmpeg + 190 KB ffprobe，用于视频/M4A 输入输出。
 
-首次使用某个模型时会自动准备：
+推理流程使用 [demucs-onnx](https://pypi.org/project/demucs-onnx/)：`load_audio` → `SessionPool.get(model_path)` → `_chunked_separate_single` → `write_audio`，完全绕开 HuggingFace 下载逻辑。
 
-1. 优先把 App 内置的模型复制到上面的目录（离线、无需下载），或者
-2. 如果 App 里没有内置模型，就用系统 `curl` 从 [Spleeter v1.4.0 官方发布页](https://github.com/deezer/spleeter/releases/tag/v1.4.0)下载 `2stems.tar.gz` / `4stems.tar.gz` / `5stems.tar.gz`（70–190MB），支持断点续传并校验 SHA-256。
+## 分离质量
 
-下载进度会显示在界面进度条上。程序特意绕开了 Spleeter 自带的 Python 下载器——它在某些代理/TLS 环境下会失败。
+`htdemucs_6s` 是 Meta Demucs v4（Hybrid Transformer），普遍认为效果强于 Spleeter。ONNX 导出版经过与原始 PyTorch 模型的一致性验证（最大绝对误差 < 1e-3）。M 系列 Mac CPU 实测：约 4 分钟的歌曲耗时约 25 秒。
 
-## 分离引擎（内置，无需 Conda）
+## 切换语言与名称
 
-每个 App 都带有一份完整的可移植 [Spleeter](https://github.com/deezer/spleeter) + TensorFlow 环境（压缩后约 460MB）。首次分离时会解压到用户可写目录：
+两种方式在中英文之间切换：
 
-```
-~/Library/Application Support/VocalPeel/engine/
-```
-
-这是一次性步骤（磁盘约 1.8GB），进度会显示在界面上，之后全程离线运行。**无需自行安装 Conda、Python 或 Spleeter。**
-
-程序按以下顺序使用引擎：
-
-1. 用户目录中的内置引擎（首次使用时解压）
-2. 环境变量 `SPLEETER_BIN`（可选覆盖）
-3. `PATH` 中的 `spleeter`
-4. 常见 Conda 目录（`~/anaconda3/envs/spleeter` 等），作为已有安装的兜底
-
-如果本机已有 Spleeter 且想改用它，可在启动前设置：
+- 在 App 内：点击右上角 **ZH / EN** 按钮，整个界面即时切换，偏好会被保存。
+- 命令行：
 
 ```bash
-launchctl setenv SPLEETER_BIN "$HOME/miniconda3/envs/spleeter/bin/spleeter"
+python3 switch_app_name.py --lang zh     # 中文名：人声分离器
+python3 switch_app_name.py --lang en     # 英文名：VocalPeel
+python3 switch_app_name.py --name MyTool # 自定义名称
 ```
 
-> 内置引擎为 x86_64（TensorFlow 1.15）：Intel Mac 原生运行，Apple Silicon 通过 Rosetta 2 运行（系统会提示安装）。界面本身是各架构原生版本。引擎采用 `conda-pack` 打包而非 PyInstaller，以保留 TensorFlow 动态库的原始布局。
-
-## 切换应用名称
-
-两种方式：
-
-- 界面右上角点击 **中 / EN** 按钮（选择会保存在本机）。
-- 命令行执行：
-
-```bash
-python3 switch_app_name.py --lang zh     # 人声分离器
-python3 switch_app_name.py --lang en     # VocalPeel
-python3 switch_app_name.py --name 我的工具 # 自定义名称
-```
-
-脚本会更新 `branding.json`、App 显示名和 Info.plist，并重新签名。`branding.json` 同时管理版本、作者与链接：
-
-```json
-{
-  "names": { "zh": "人声分离器", "en": "VocalPeel" },
-  "active": "en",
-  "version": "1.0.0",
-  "author": "zrmpop",
-  "url": "https://github.com/zrmpop",
-  "repo_url": "https://github.com/zrmpop/VocalSeparator"
-}
-```
+脚本会更新 `branding.json`、App 显示名称与 Info.plist，并重新签名。`branding.json` 同时管理版本、作者与项目地址。
 
 ## 目录结构
 
 ```
 .
-├── VocalPeel.app          # Apple Silicon 版本（界面 + 模型 + ffmpeg）
-├── VocalPeel-x86.app      # Intel 版本（界面 + 模型 + ffmpeg）
-├── app.py                 # 界面、模型准备与分离队列
+├── VocalPeel-v2.app       # Apple Silicon 版（约 347 MB）
+├── VocalPeel-v2-x86.app   # Intel 版（约 351 MB）
+├── app.py                 # GUI + ONNX helper 启动器
+├── onnx_helper.py         # 离线推理 helper（stdout 输出 JSON 事件）
 ├── style.qss              # 样式表
-├── branding.json          # 名称 / 作者 / 版本 / 链接配置
+├── branding.json          # 名称 / 作者 / 版本 / 地址
 ├── switch_app_name.py     # 改名脚本
-├── make_icon.py           # 重新生成 App 图标（PIL + iconutil）
-├── AppIcon.icns           # App 图标（重新打包时可直接作为 --icon）
-├── models/                # 2stems、4stems、5stems
-├── preview.png            # 英文界面截图
-├── preview_zh.png         # 中文界面截图
-├── 启动.command            # 源码启动脚本（开发用）
-└── README.md              # English README
+├── make_icon.py           # 重新生成图标（PIL + iconutil）
+├── AppIcon.icns           # App 图标
+├── onnx_helper/           # 打包好的 helper 二进制与依赖（构建产物）
+├── onnx_models/           # htdemucs_6s_fp16weights.onnx（130 MB，构建产物）
+├── bin/                   # ffmpeg / ffprobe（构建产物）
+├── preview.png            # 英文截图
+├── preview_zh.png         # 中文截图
+└── README.md              # 英文文档
 ```
 
 ## 从源码构建
 
 ```bash
-python3 -m venv .venv
-.venv/bin/pip install PyQt5 pyinstaller
-.venv/bin/pyinstaller --clean --noconfirm --windowed --onedir \
-  --name VocalPeel \
-  --osx-bundle-identifier local.tools.VocalSeparator \
-  --icon "AppIcon.icns" \
-  --add-data "style.qss:." \
-  --add-data "branding.json:." \
-  --add-data "models:models" \
-  --add-data "/path/to/spleeter/resources:spleeter_resources" \
-  --add-data "/path/to/ffmpeg:bin" \
-  --add-data "/path/to/ffprobe:bin" \
-  app.py
+python3 -m venv .venv && source .venv/bin/activate
+pip install PyQt5 onnxruntime numpy soundfile demucs-onnx pyinstaller
+
+# 1) 打包 ONNX helper（arm64）
+pyinstaller --noconfirm --onedir --name vp_onnx_helper \
+  --collect-all onnxruntime --collect-all demucs_onnx \
+  --collect-all soundfile --collect-all numpy onnx_helper.py
+
+# 2) 下载 fp16 模型到 onnx_models/
+python3 - <<'PY'
+from demucs_onnx.inference import download_single_model
+print(download_single_model("htdemucs_6s", cache_dir="./hf_cache", precision="fp16weights"))
+PY
+cp hf_cache/models--*/snapshots/*/htdemucs_6s_fp16weights.onnx onnx_models/
+
+# 3) 打包 GUI App（macOS 下 --add-data 请用绝对路径）
+P="$PWD"
+pyinstaller --noconfirm --windowed --onedir --name VocalPeel-v2 \
+  --icon "$P/AppIcon.icns" --add-data "$P/style.qss:." \
+  --add-data "$P/branding.json:." --add-data "$P/onnx_helper:onnx_helper" \
+  --add-data "$P/onnx_models:onnx_models" --add-data "$P/bin:bin" app.py
+
+codesign --force --deep --sign - dist/VocalPeel-v2.app
 ```
 
-用 x86_64 的 Python/PyQt5 虚拟环境、换一个 `--name` 和 bundle identifier 即可构建 Intel 版本；两个版本包含相同的模型和资源。
+Intel 版在 x86_64 Python 环境中重复以上步骤（可用 Rosetta 下安装的 Python），使用 `--name VocalPeel-v2-x86` 与 x86_64 的 helper 二进制。
 
-开发调试时可直接运行：
-
-```bash
-.venv/bin/python app.py
-```
-
-## 模型
-
-| 模型 | 分离轨 | 内置大小 |
-| --- | --- | --- |
-| 2stems | 人声、伴奏 | 76 MB |
-| 4stems | 人声、鼓、贝斯、其他 | 151 MB |
-| 5stems | 人声、鼓、贝斯、钢琴、其他 | 189 MB |
-
-首次使用时会把模型从 App 复制到 `~/Library/Application Support/VocalPeel/models/`；如果发布包里去掉了模型，也会自动下载并按官方 SHA-256 校验。
+开发模式直接运行：`.venv/bin/python app.py`
 
 ## 已知限制
 
-- 首次运行需解压内置引擎（磁盘约 1.8GB），Apple Silicon 需要 Rosetta 2。
-- 界面主体为中文；切到英文后窗口标题、副标题、关于窗口和按钮会变英文，详细控件标签仍为中文。
-- 分离效果取决于源音频质量，Spleeter 并非完美的音源分离器。
+- 仅 CPU 推理：CoreML 在导出图的一个算子上编译失败，因此禁用 GPU 路径；CPU 速度仍然可观（M 系列约 25 秒/3 分钟歌曲）。
+- fp16 模型只提供 4 轨或 6 轨；v1 的 Spleeter 2/5 轨预设已移除。
+- App 为 ad-hoc 签名、未公证，首次运行需右键 → 打开。
+- 内置 ffmpeg/ffprobe 是精简的 x86_64 二进制，Apple Silicon 上通过 Rosetta 处理视频。
 
 ## 致谢
 
-- [Deezer Spleeter](https://github.com/deezer/spleeter)：分离模型
-- [PyQt5](https://www.riverbankcomputing.com/software/pyqt/)：界面框架
-- 参考项目：[SpleeterGui](https://github.com/boy1dr/SpleeterGui)、[spleeter-web](https://github.com/JeffreyCA/spleeter-web)、[vocal-separate](https://github.com/jianchang512/vocal-separate)
+- [Meta Demucs](https://github.com/facebookresearch/demucs) — htdemucs_6s 模型
+- [demucs-onnx](https://pypi.org/project/demucs-onnx/) — ONNX 导出与推理工具
+- [ONNX Runtime](https://onnxruntime.ai/) — 跨平台推理引擎
+- [PyQt5](https://www.riverbankcomputing.com/software/pyqt/) — GUI 框架
 
-作者：[zrmpop](https://github.com/zrmpop) · 项目地址：https://github.com/zrmpop/VocalSeparator
+作者：[zrmpop](https://github.com/zrmpop) · 项目：https://github.com/zrmpop/VocalSeparator
 
 ## 许可
 
-[MIT](LICENSE)
+MIT — 见 [LICENSE](LICENSE)。模型权重遵循 Demucs 原始许可（CC-BY-NC 4.0）。

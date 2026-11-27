@@ -1,6 +1,6 @@
 #!/usr/bin/env python
 # -*- coding: utf-8 -*-
-"""macOS 人声分离器：基于 Spleeter 的本地图形界面工具。"""
+"""macOS 人声分离器：基于 ONNX / Demucs 的轻量本地图形界面工具（v2）。"""
 
 import hashlib
 import json
@@ -59,21 +59,15 @@ else:
     RESOURCE_DIR = APP_ROOT
 
 BASE_DIR = RESOURCE_DIR
-BUNDLED_MODELS_DIR = RESOURCE_DIR / "models"
-# 运行时模型放在用户可写目录，避免 App 装在 /Applications 时无法写入或下载。
+# v2：ONNX helper 与 fp16 模型直接内置在 App Resources，无需解压到用户目录、无需联网。
 APP_SUPPORT_DIR = Path.home() / "Library" / "Application Support" / "VocalPeel"
-MODELS_DIR = APP_SUPPORT_DIR / "models"
-# 内置分离引擎：conda-pack 打包的完整 Spleeter/TensorFlow 环境（x86_64，Rosetta 2 自动转译）。
-ENGINE_DIR = APP_SUPPORT_DIR / "engine"
-BUNDLED_ENGINE_ARCHIVE = RESOURCE_DIR / "spleeter-engine.tar.gz"
 OUTPUT_DIR = Path.home() / "Music" / "VocalPeel" if FROZEN else APP_ROOT / "outputs"
 
-MODEL_DOWNLOAD_BASE = "https://github.com/deezer/spleeter/releases/download/v1.4.0"
-MODEL_CHECKSUMS = {
-    "2stems": "f3a90b39dd2874269e8b05a48a86745df897b848c61f3958efc80a39152bd692",
-    "4stems": "3adb4a50ad4eb18c7c4d65fcf4cf2367a07d48408a5eb7d03cd20067429dfaa8",
-    "5stems": "25a1e87eb5f75cc72a4d2d5467a0a50ac75f05611f877c278793742513cc7218",
-}
+ONNX_HELPER_DIR = RESOURCE_DIR / "onnx_helper"
+ONNX_HELPER_BIN = ONNX_HELPER_DIR / "vp_onnx_helper"
+ONNX_MODELS_DIR = RESOURCE_DIR / "onnx_models"
+ONNX_MODEL_FILE = ONNX_MODELS_DIR / "htdemucs_6s_fp16weights.onnx"
+FFMPEG_BIN = RESOURCE_DIR / "bin" / "ffmpeg"
 
 # 品牌配置：同目录下的 branding.json 可改中英文名、作者、版本与默认语言。
 # 打包后优先读取 App 同级目录的 branding.json，其次读取内置副本。
@@ -115,78 +109,9 @@ def brand_name(lang=None) -> str:
     names = BRANDING["names"]
     return str(names.get(lang, names.get("en", "VocalPeel")))
 
-def engine_spleeter_bin() -> Path:
-    """用户目录里内置引擎的 spleeter 命令。"""
-    return ENGINE_DIR / "bin" / "spleeter"
-
-
-def engine_python_bin() -> Path:
-    """内置引擎的 python 解释器（路径含空格时需用它执行脚本）。"""
-    return ENGINE_DIR / "bin" / "python"
-
-
-def spleeter_launch_command():
-    """返回启动 spleeter 的命令前缀。内置引擎用 python 执行脚本，避免 shebang 路径空格问题。"""
-    if engine_ready():
-        return [str(engine_python_bin()), str(engine_spleeter_bin())]
-    return [str(SPLEETER_BIN)]
-
-
-def engine_ready() -> bool:
-    """内置引擎是否已解压并可用。"""
-    return (
-        (ENGINE_DIR / "bin" / "python").exists()
-        and (ENGINE_DIR / ".probe").exists()
-        and engine_spleeter_bin().exists()
-    )
-
-
-def find_spleeter() -> Path:
-    """按内置引擎、环境变量、PATH、常见 conda 目录的顺序定位 spleeter 命令。"""
-    candidates = [engine_spleeter_bin()]
-    configured = os.environ.get("SPLEETER_BIN")
-    if configured:
-        candidates.append(Path(configured).expanduser())
-    which = shutil.which("spleeter")
-    if which:
-        candidates.append(Path(which))
-    for base in (
-        Path.home() / "anaconda3",
-        Path.home() / "miniconda3",
-        Path.home() / "opt" / "anaconda3",
-    ):
-        candidates.append(base / "envs" / "spleeter" / "bin" / "spleeter")
-        candidates.append(base / "bin" / "spleeter")
-    candidates.append(RESOURCE_DIR / "spleeter" / "bin" / "spleeter")
-    for path in candidates:
-        if path.exists():
-            return path.resolve()
-    return candidates[0]
-
-
-SPLEETER_BIN = find_spleeter()
-SPLEETER_BIN_DIR = SPLEETER_BIN.parent
-FFPROBE_BIN = SPLEETER_BIN_DIR / "ffprobe"
-if not FFPROBE_BIN.exists():
-    which_ffprobe = shutil.which("ffprobe")
-    FFPROBE_BIN = Path(which_ffprobe) if which_ffprobe else RESOURCE_DIR / "bin" / "ffprobe"
-
-
-def find_spleeter_configs() -> Path:
-    roots = [SPLEETER_BIN_DIR.parent]
-    if not FROZEN:
-        roots.append(Path(sys.executable).resolve().parent.parent)
-    for root in roots:
-        for path in sorted(root.glob("lib/python3*/site-packages/spleeter/resources")):
-            if path.exists():
-                return path
-    bundled = RESOURCE_DIR / "spleeter_resources"
-    if bundled.exists():
-        return bundled
-    return SPLEETER_BIN_DIR.parent / "lib/python3.7/site-packages/spleeter/resources"
-
-
-SPLEETER_CONFIGS = find_spleeter_configs()
+def onnx_ready() -> bool:
+    """v2：内置 ONNX helper 与模型是否就绪（随 App 分发，开箱即用）。"""
+    return ONNX_HELPER_BIN.exists() and ONNX_MODEL_FILE.exists()
 
 # 完整双语文案表：zh / en。tr() 根据当前界面语言返回对应文本。
 STRINGS = {
@@ -197,17 +122,17 @@ STRINGS = {
     "about.version": ("版本 {version}    ·    本地音频分离工具", "Version {version}    ·    Local audio stem separator"),
     "about.author": ("作者：{author}", "Author: {author}"),
     "about.note": (
-        "基于 Deezer Spleeter 开源模型，支持 2/4/5 轨分离。\n所有处理均在本机完成，音频文件不会上传。",
-        "Powered by Deezer Spleeter. Supports 2/4/5 stem separation.\nEverything runs locally — your audio never leaves this Mac.",
+        "基于 Meta Demucs / ONNX 轻量引擎，内置 fp16 模型，支持 4/6 轨分离。\n无需联网、无需 conda，所有处理均在本机完成。",
+        "Powered by Meta Demucs via lightweight ONNX Runtime. Built-in fp16 model, 4/6 stems.\nNo network or conda needed — everything runs locally on your Mac.",
     ),
-    "header.model_tip": ("模型保存在 ~/Library/Application Support/VocalPeel/models", "Models are stored in ~/Library/Application Support/VocalPeel/models"),
+    "header.model_tip": ("ONNX 引擎与模型已内置，开箱即用 / Ready to use — engine and model are bundled"),
     "header.lang_tip": ("切换语言 / Switch language", "Switch language / 切换语言"),
     "ui.about": ("关于", "About"),
     "ui.queue": ("待处理文件", "Input files"),
     "ui.files_count": ("{n} 个文件", "{n} file(s)"),
     "ui.clear": ("清空", "Clear"),
     "ui.model": ("分离模型", "Separation model"),
-    "ui.model_tip": ("4/5 轨可分离更多乐器，首次使用会自动准备模型（约 150–190MB）", "4/5 stems separate more instruments; models are prepared on first use (about 150–190 MB)"),
+    "ui.model_tip": ("4 轨：人声/鼓/贝斯/其他；6 轨另含吉他/钢琴（模型已内置）", "4 stems: vocals/drums/bass/other; 6 adds guitar & piano (model bundled)"),
     "ui.format": ("输出格式", "Output format"),
     "ui.output_dir": ("输出目录", "Output folder"),
     "ui.change": ("更改…", "Change…"),
@@ -218,6 +143,9 @@ STRINGS = {
     "log.placeholder": ("处理日志将在这里显示", "Processing log will appear here"),
     "progress.total": ("总进度 %p%", "Overall %p%"),
     "progress.preparing": ("准备模型 %p%", "Preparing model %p%"),
+    "progress.separating": ("分离中 %p%", "Separating %p%"),
+    "detail.separating": ("正在进行 ONNX 推理…", "Running ONNX inference…"),
+    "detail.writing": ("正在写出分离结果…", "Writing separated stems…"),
     "status.ready": ("就绪", "Ready"),
     "status.selected": ("已选择 {n} 个文件，点击“开始分离”", "{n} file(s) selected — click “Start separation”"),
     "status.preparing": ("正在准备模型…", "Preparing model…"),
@@ -282,9 +210,8 @@ STRINGS = {
 }
 
 MODEL_LABELS = {
-    "2stems": ("2 轨：人声 / 伴奏", "2 stems: vocals / accompaniment"),
     "4stems": ("4 轨：人声 / 鼓 / 贝斯 / 其他", "4 stems: vocals / drums / bass / other"),
-    "5stems": ("5 轨：人声 / 鼓 / 贝斯 / 钢琴 / 其他", "5 stems: vocals / drums / bass / piano / other"),
+    "6stems": ("6 轨：+ 吉他 / 钢琴", "6 stems: + guitar / piano"),
 }
 
 STEM_NAMES = {
@@ -293,6 +220,7 @@ STEM_NAMES = {
     "drums": ("鼓", "Drums"),
     "bass": ("贝斯", "Bass"),
     "piano": ("钢琴", "Piano"),
+    "guitar": ("吉他", "Guitar"),
     "other": ("其他", "Other"),
 }
 
@@ -318,9 +246,8 @@ def stem_name(stem: str, lang=None) -> str:
 
 
 MODELS = {
-    "2stems": {"config": "2stems.json", "stems": ("vocals", "accompaniment")},
-    "4stems": {"config": "4stems.json", "stems": ("vocals", "drums", "bass", "other")},
-    "5stems": {"config": "5stems.json", "stems": ("vocals", "drums", "bass", "piano", "other")},
+    "4stems": {"six": False, "stems": ("vocals", "drums", "bass", "other")},
+    "6stems": {"six": True, "stems": ("vocals", "drums", "bass", "other", "guitar", "piano")},
 }
 
 CODECS = ("wav", "mp3", "flac", "ogg", "m4a")
@@ -353,210 +280,19 @@ def human_size(num_bytes: int) -> str:
 
 
 def model_ready(model_key: str) -> bool:
-    directory = MODELS_DIR / model_key
-    return (directory / "model.index").exists() and (directory / ".probe").exists()
-
-
-def _curl_head_size(url: str) -> int:
-    """用系统 curl 读取文件大小（兼容代理与证书环境）。"""
-    try:
-        output = subprocess.check_output(
-            ["/usr/bin/curl", "-sIL", "--max-time", "20", url],
-            text=True, timeout=30, stderr=subprocess.DEVNULL,
-        )
-        sizes = re.findall(r"(?i)content-length:\s*(\d+)", output)
-        return int(sizes[-1]) if sizes else 0
-    except (OSError, subprocess.SubprocessError, ValueError):
-        return 0
-
-
-def ensure_engine(progress_cb=None, log_cb=None, cancel_cb=None):
-    """确保内置 Spleeter 引擎在用户目录就绪；无内置包时回退到外部安装。
-    返回 (是否可用, 说明)。"""
-    if engine_ready():
-        return True, "ready"
-
-    if not BUNDLED_ENGINE_ARCHIVE.exists():
-        # 没有内置包（源码运行场景）：交给外部 conda / PATH 里的 spleeter。
-        external = Path(os.environ.get("SPLEETER_BIN", "")).expanduser() if os.environ.get("SPLEETER_BIN") else None
-        if external and external.exists():
-            return True, "external"
-        which = shutil.which("spleeter")
-        if which:
-            return True, "external"
-        for base in (Path.home() / "anaconda3", Path.home() / "miniconda3", Path.home() / "opt" / "anaconda3"):
-            if (base / "envs" / "spleeter" / "bin" / "spleeter").exists():
-                return True, "external"
-        return False, tr("engine.missing")
-
-    if log_cb:
-        log_cb(tr("engine.extracting", size=human_size(BUNDLED_ENGINE_ARCHIVE.stat().st_size)))
-    staging = APP_SUPPORT_DIR / ".engine-extracting"
-    try:
-        if staging.exists():
-            shutil.rmtree(staging)
-        staging.mkdir(parents=True, exist_ok=True)
-        with tarfile.open(BUNDLED_ENGINE_ARCHIVE, "r:gz") as archive:
-            members = archive.getmembers()
-            total = max(len(members), 1)
-            for index, member in enumerate(members, 1):
-                if cancel_cb and cancel_cb():
-                    shutil.rmtree(staging, ignore_errors=True)
-                    return False, "cancelled"
-                if sys.version_info >= (3, 12):
-                    archive.extract(member, staging, filter="tar")
-                else:
-                    archive.extract(member, staging)
-                if progress_cb and index % 50 == 0:
-                    progress_cb(min(int(index * 100 / total), 95))
-        if progress_cb:
-            progress_cb(96)
-
-        python_bin = staging / "bin" / "python"
-        unpack_script = staging / "bin" / "conda-unpack"
-        if unpack_script.exists() and python_bin.exists():
-            subprocess.run(
-                [str(python_bin), str(unpack_script)],
-                env={**os.environ, "CONDA_PREFIX": str(staging)},
-                capture_output=True,
-                text=True,
-                timeout=300,
-            )
-        if ENGINE_DIR.exists():
-            shutil.rmtree(ENGINE_DIR)
-        staging.rename(ENGINE_DIR)
-        (ENGINE_DIR / ".probe").write_text("OK", encoding="utf-8")
-        if progress_cb:
-            progress_cb(100)
-    except (tarfile.TarError, OSError, subprocess.SubprocessError) as exc:
-        shutil.rmtree(staging, ignore_errors=True)
-        return False, tr("engine.extract_failed", exc=exc)
-
-    if log_cb:
-        log_cb(tr("engine.ready_log"))
-    return True, "extracted"
-
-
-def ensure_model(model_key, progress_cb=None, log_cb=None, cancel_cb=None):
-    """确保模型在用户可写目录就绪。返回 (是否成功, 说明)。"""
-    target = MODELS_DIR / model_key
-    if model_ready(model_key):
-        return True, "ready"
-    try:
-        target.mkdir(parents=True, exist_ok=True)
-    except OSError as exc:
-        return False, tr("model.mkdir_failed", exc=exc)
-
-    bundled = BUNDLED_MODELS_DIR / model_key
-    if (bundled / "model.index").exists():
-        try:
-            for src in bundled.iterdir():
-                if src.is_file():
-                    shutil.copy2(src, target / src.name)
-            (target / ".probe").write_text("OK", encoding="utf-8")
-            return True, "copied"
-        except OSError as exc:
-            return False, tr("model.copy_failed", exc=exc)
-
-    url = f"{MODEL_DOWNLOAD_BASE}/{model_key}.tar.gz"
-    total = _curl_head_size(url)
-    temporary = MODELS_DIR / f".{model_key}.tar.gz.part"
-    if log_cb:
-        size_text = human_size(total) if total else tr("model.size_unknown")
-        log_cb(tr("model.downloading", key=model_key, size=size_text))
-    command = [
-        "/usr/bin/curl", "-L", "--fail", "--silent", "--show-error",
-        "--retry", "3", "--retry-all-errors", "-C", "-",
-        "-o", str(temporary), url,
-    ]
-
-    def sha256_of(path):
-        digest = hashlib.sha256()
-        with path.open("rb") as stream:
-            for chunk in iter(lambda: stream.read(1024 * 1024), b""):
-                digest.update(chunk)
-        return digest.hexdigest()
-
-    expected = MODEL_CHECKSUMS.get(model_key)
-    error = ""
-    for attempt in range(1, 4):
-        if cancel_cb and cancel_cb():
-            temporary.unlink(missing_ok=True)
-            return False, "cancelled"
-        try:
-            process = subprocess.Popen(
-                command, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True
-            )
-        except OSError as exc:
-            return False, tr("model.curl_failed", exc=exc)
-
-        while process.poll() is None:
-            if cancel_cb and cancel_cb():
-                process.terminate()
-                try:
-                    process.wait(timeout=5)
-                except subprocess.TimeoutExpired:
-                    process.kill()
-                temporary.unlink(missing_ok=True)
-                return False, "cancelled"
-            size = temporary.stat().st_size if temporary.exists() else 0
-            if progress_cb:
-                progress_cb(min(int(size * 100 / total), 99) if total else 0)
-            time.sleep(0.3)
-
-        error = process.stderr.read().strip() if process.stderr else ""
-        # curl 33 = 断点续传时文件已完整，可继续校验
-        if process.returncode != 0 and process.returncode != 33:
-            if attempt < 3 and log_cb:
-                log_cb(tr("model.resume", n=attempt + 1))
-            time.sleep(1)
-            continue
-        if not temporary.exists():
-            error = tr("model.file_missing")
-            continue
-        if expected and sha256_of(temporary) != expected:
-            if attempt < 3:
-                if log_cb:
-                    log_cb(tr("model.checksum_retry"))
-                temporary.unlink(missing_ok=True)
-                time.sleep(1)
-                continue
-            temporary.unlink(missing_ok=True)
-            return False, tr("model.checksum_failed")
-        break
-    else:
-        temporary.unlink(missing_ok=True)
-        return False, tr("model.download_failed", error=error[:200])
-    if progress_cb:
-        progress_cb(100)
-
-    if log_cb:
-        log_cb(tr("model.extracting", key=model_key))
-    try:
-        # 官方 tar.gz 为扁平结构（直接含 model.index 等），解压到模型子目录。
-        with tarfile.open(temporary) as archive:
-            if sys.version_info >= (3, 12):
-                archive.extractall(target, filter="data")
-            else:
-                archive.extractall(target)
-        (target / ".probe").write_text("OK", encoding="utf-8")
-    except (tarfile.TarError, OSError) as exc:
-        return False, tr("model.extract_failed", exc=exc)
-    finally:
-        temporary.unlink(missing_ok=True)
-    if log_cb:
-        log_cb(tr("model.ready_log", key=model_key))
-    return True, "downloaded"
+    """v2：模型随 App 内置，始终就绪。"""
+    return onnx_ready()
 
 
 def estimate_seconds(path: Path, model_key: str) -> float:
     """读取媒体时长并估算分离耗时，仅用于进度条推进。"""
     duration = 30.0
-    if FFPROBE_BIN.exists():
+    ffprobe = RESOURCE_DIR / "bin" / "ffprobe"
+    if ffprobe.exists():
         try:
             result = subprocess.run(
                 [
-                    str(FFPROBE_BIN), "-v", "error",
+                    str(ffprobe), "-v", "error",
                     "-show_entries", "format=duration",
                     "-of", "default=noprint_wrappers=1:nokey=1",
                     str(path),
@@ -570,8 +306,9 @@ def estimate_seconds(path: Path, model_key: str) -> float:
                 duration = value
         except (ValueError, subprocess.SubprocessError):
             pass
-    factor = {"2stems": 0.35, "4stems": 0.55, "5stems": 0.65}.get(model_key, 0.5)
-    return max(5.0, duration * factor + 4.0)
+    # ONNX CPU 推理：一首 3-4 分钟的歌约 25-40 秒。
+    factor = 0.16
+    return max(8.0, duration * factor + 5.0)
 
 
 def make_app_icon() -> QIcon:
@@ -609,69 +346,15 @@ class SeparationWorker(QThread):
         self._stopping = False
 
     def run(self):
-        global SPLEETER_BIN, SPLEETER_BIN_DIR, FFPROBE_BIN, SPLEETER_CONFIGS
-
-        # 首次使用时解压内置引擎（含 Spleeter + TensorFlow），无需用户安装 conda。
-        def engine_progress(percent):
-            if percent <= 95:
-                self.model_progress.emit(self.model_key, percent)
-
-        self.model_preparing.emit(self.model_key)
-        engine_ok, engine_msg = ensure_engine(
-            progress_cb=engine_progress,
-            log_cb=lambda line: self.log_line.emit(line),
-            cancel_cb=lambda: self._stopping,
-        )
-        if self._stopping:
+        """v2：调用内置 ONNX helper（完全离线），逐行解析 JSON 事件。"""
+        if not onnx_ready():
+            self.file_failed.emit(-1, tr("worker.engine_failed"))
             self.all_finished.emit()
             return
-        if not engine_ok:
-            self.file_failed.emit(-1, engine_msg or tr("worker.engine_failed"))
-            self.all_finished.emit()
-            return
-        if engine_msg == "extracted":
-            # 引擎刚就绪：重新定位命令、配置与 ffprobe（原来是模块加载时算的）。
-            SPLEETER_BIN = engine_spleeter_bin()
-            SPLEETER_BIN_DIR = SPLEETER_BIN.parent
-            FFPROBE_BIN = SPLEETER_BIN_DIR / "ffprobe"
-            if not FFPROBE_BIN.exists():
-                FFPROBE_BIN = RESOURCE_DIR / "bin" / "ffprobe"
-            SPLEETER_CONFIGS = SPLEETER_BIN_DIR.parent / "lib" / "python3.7" / "site-packages" / "spleeter" / "resources"
-            if not SPLEETER_CONFIGS.exists():
-                SPLEETER_CONFIGS = RESOURCE_DIR / "spleeter_resources"
 
         model = MODELS[self.model_key]
-        config = SPLEETER_CONFIGS / model["config"]
-        if not SPLEETER_BIN.exists() or not config.exists():
-            self.file_failed.emit(-1, tr("worker.spleeter_missing"))
-            self.all_finished.emit()
-            return
-
-        if not model_ready(self.model_key):
-            self.model_preparing.emit(self.model_key)
-
-            def on_progress(percent):
-                self.model_progress.emit(self.model_key, percent)
-
-            ok, message = ensure_model(
-                self.model_key,
-                progress_cb=on_progress,
-                log_cb=lambda line: self.log_line.emit(line),
-                cancel_cb=lambda: self._stopping,
-            )
-            if self._stopping:
-                self.all_finished.emit()
-                return
-            if not ok:
-                self.file_failed.emit(-1, message or tr("worker.model_failed"))
-                self.all_finished.emit()
-                return
-
         env = os.environ.copy()
-        env["PATH"] = str(SPLEETER_BIN_DIR) + os.pathsep + env.get("PATH", "")
-        env["MODEL_PATH"] = str(MODELS_DIR)
-        # 关键：Spleeter 只认 .probe，带齐文件后写入探针，避免它走自身 SSL 下载器。
-        env["TF_CPP_MIN_LOG_LEVEL"] = "2"
+        env["HF_HUB_OFFLINE"] = "1"
 
         for index, source in enumerate(self.files):
             if self._stopping:
@@ -685,16 +368,18 @@ class SeparationWorker(QThread):
                 self.file_failed.emit(index, tr("worker.mkdir_failed", exc=exc))
                 continue
 
-            command = spleeter_launch_command() + [
-                "separate",
-                "-p", str(config),
-                "-i", str(source),
-                "-o", str(job_dir),
-                "-f", "{instrument}.{codec}",
-                "-c", self.codec,
-            ]
-            recent = []
-            code = -1
+            cfg = {
+                "input": str(source),
+                "out": str(job_dir),
+                "workdir": str(job_dir),
+                "model_path": str(ONNX_MODEL_FILE),
+                "codec": self.codec,
+                "six": model["six"],
+                "ffmpeg": str(FFMPEG_BIN),
+            }
+            command = [str(ONNX_HELPER_BIN), json.dumps(cfg, ensure_ascii=False)]
+            error_message = ""
+            done_files = []
             try:
                 process = subprocess.Popen(
                     command,
@@ -712,37 +397,59 @@ class SeparationWorker(QThread):
                 for raw_line in process.stdout:
                     if self._stopping:
                         break
-                    line = raw_line.rstrip()
-                    if line and not is_noisy(line):
-                        self.log_line.emit(line)
-                        recent.append(line)
-                        if len(recent) > 12:
-                            recent.pop(0)
+                    line = raw_line.strip()
+                    if not line:
+                        continue
+                    try:
+                        event = json.loads(line)
+                    except ValueError:
+                        if not is_noisy(line):
+                            self.log_line.emit(line)
+                        continue
+                    kind = event.get("event")
+                    if kind == "loaded":
+                        self.log_line.emit("ONNX model loaded · " + ", ".join(event.get("stems", [])))
+                    elif kind == "separated":
+                        self.log_line.emit("Inference finished in %s s" % event.get("seconds", "?"))
+                        self.model_progress.emit(self.model_key, 85)
+                    elif kind == "written":
+                        self.log_line.emit("Wrote " + Path(event.get("path", "")).name)
+                        self.model_progress.emit(self.model_key, 90 + min(9, len(event.get("path", "")) // 20))
+                    elif kind == "error":
+                        error_message = event.get("message", "")
+                        self.log_line.emit(tr("log.error", message=error_message))
+                    elif kind == "warn":
+                        self.log_line.emit("Warn: " + event.get("message", ""))
+                    elif kind == "done":
+                        done_files = event.get("files", [])
+                        self.model_progress.emit(self.model_key, 100)
                 code = process.wait()
             except Exception as exc:  # noqa: BLE001 - 线程内需要兜底所有异常
-                self.file_failed.emit(index, str(exc))
+                error_message = str(exc)
+                self.file_failed.emit(index, error_message)
                 continue
             finally:
                 self._process = None
 
             if self._stopping:
                 break
-            if code != 0:
-                self.file_failed.emit(index, "\n".join(recent[-6:]) or tr("worker.process_failed"))
+            if code != 0 or error_message:
+                self.file_failed.emit(index, error_message or tr("worker.process_failed"))
                 continue
 
-            outputs = [
-                job_dir / f"{stem}.{self.codec}"
-                for stem in model["stems"]
-                if (job_dir / f"{stem}.{self.codec}").exists()
-            ]
+            outputs = [Path(p) for p in done_files if Path(p).exists()]
+            if not outputs:
+                outputs = [
+                    job_dir / f"{stem}.{self.codec}"
+                    for stem in model["stems"]
+                    if (job_dir / f"{stem}.{self.codec}").exists()
+                ]
             if not outputs:
                 self.file_failed.emit(index, tr("worker.no_outputs"))
             else:
                 self.file_finished.emit(index, [str(path) for path in outputs])
 
         self.all_finished.emit()
-
     def stop(self):
         self._stopping = True
         process = self._process
@@ -1027,7 +734,7 @@ class MainWindow(QMainWindow):
     def _load_settings(self):
         output = self.settings.value("output_dir", str(OUTPUT_DIR))
         self.output_edit.setText(str(output))
-        model_key = self.settings.value("model", "2stems")
+        model_key = self.settings.value("model", "4stems")
         index = self.model_combo.findData(model_key)
         self.model_combo.setCurrentIndex(max(index, 0))
         codec = self.settings.value("codec", "wav")
@@ -1145,19 +852,18 @@ class MainWindow(QMainWindow):
         dialog.exec_()
 
     def _on_model_preparing(self, key):
-        self.progress_key = "progress.preparing"
-        self.progress.setFormat(tr("progress.preparing"))
+        self.progress_key = "progress.separating"
+        self.progress.setFormat(tr("progress.separating"))
         self.progress.setValue(0)
-        detail_key = "detail.preparing_engine" if not engine_ready() else "detail.preparing"
-        self._set_detail(detail_key, key=key)
-        self._set_status("status.preparing")
-        self.model_status.setText(tr("model.preparing"))
-        self.model_status.setStyleSheet("color: #2F6FED;")
+        self._set_detail("detail.separating")
+        self._set_status("status.separating", name="")
+        self.model_status.setText(tr("model.ready"))
+        self.model_status.setStyleSheet("color: #2A8A55;")
 
     def _on_model_progress(self, key, percent):
         self.progress.setValue(max(0, min(100, percent)))
-        detail_key = "detail.preparing_engine_pct" if not engine_ready() else "detail.preparing_pct"
-        self._set_detail(detail_key, key=key, pct=percent)
+        if percent >= 85:
+            self._set_detail("detail.writing")
         if percent >= 100:
             self.model_status.setText(tr("model.prepared"))
             self.model_status.setStyleSheet("color: #2A8A55;")
@@ -1268,13 +974,12 @@ class MainWindow(QMainWindow):
         self.progress.setValue(0)
         self.progress_key = "progress.total"
         self.progress.setFormat(tr("progress.total"))
-        self._set_detail("status.preparing")
-        self.model_status.setText(tr("status.checking"))
-        # progress detail 与 status 同文案，均为 "Preparing model…"
-        self.model_status.setStyleSheet("color: #2F6FED;")
+        self._set_detail("detail.separating")
+        self.model_status.setText(tr("model.ready"))
+        self.model_status.setStyleSheet("color: #2A8A55;")
         self.start_btn.setEnabled(False)
         self.cancel_btn.setEnabled(True)
-        self._set_status("status.preparing")
+        self._set_status("status.separating", name="")
 
         self.worker = SeparationWorker(
             self.files, self.model_combo.currentData(), self.codec_combo.currentData(), output_dir
