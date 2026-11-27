@@ -4,11 +4,55 @@
 [![Engine](https://img.shields.io/badge/engine-Demucs%20ONNX-green)](https://github.com/facebookresearch/demucs)
 [![License](https://img.shields.io/badge/license-MIT-orange)](LICENSE)
 
-**VocalPeel v2** is a lightweight native macOS app for local audio stem separation. Drag in audio or video, choose 4 or 6 stems, and export clean tracks — fully offline, no Conda, no downloads, no cloud. The whole app is ~350 MB (down from ~920 MB in v1).
+**VocalPeel v2** is a lightweight native macOS app for local audio stem separation. Drag in audio or video, choose 4 or 6 stems, and export clean tracks — fully offline, no Conda, no downloads, no cloud. The whole app is ~350 MB (down from ~920 MB in v1). **Both v1 and v2 stay available** — see [Which version should I download?](#which-version-should-i-download).
 
 [中文说明 (Chinese)](README_CN.md)
 
 ![VocalPeel screenshot](preview.png)
+
+## Which version should I download?
+
+Two releases are kept on the [Releases page](https://github.com/zrmpop/VocalSeparator/releases): **v2 is recommended for almost everyone**, while v1 remains downloadable for users who need the Spleeter 2/5-stem presets.
+
+| | **v2.0.0 — recommended** | **v1.0.1 — legacy** |
+| --- | --- | --- |
+| Separation engine | Demucs `htdemucs_6s` on ONNX Runtime | Deezer Spleeter on TensorFlow 1.15 (conda-pack) |
+| Installer size | ~190–225 MB | ~915–930 MB |
+| First launch | instant, nothing to unpack | unpacks a ~1.8 GB engine (~1 min) |
+| Apple Silicon | fully native, no Rosetta | native GUI, engine runs under Rosetta 2 |
+| Stems | 4 (vocals/drums/bass/other) or 6 (+guitar/piano) | 2 (vocals/accompaniment), 4, 5 (+piano) |
+| Separation quality | stronger (Demucs v4) | Spleeter baseline |
+| Speed (3–4 min song) | ~25–40 s on CPU | slower, plus a one-time extraction |
+| Offline | yes — engine and model bundled | yes — engine and models bundled |
+| Release page | [v2.0.0](https://github.com/zrmpop/VocalSeparator/releases/tag/v2.0.0) | [v1.0.0](https://github.com/zrmpop/VocalSeparator/releases/tag/v1.0.0) |
+| Source tag | `v2.0.0` | `v1.0.1` |
+
+**Choose v1 only if** you need a ready-made vocals + accompaniment pair (2 stems), the 5-stem piano preset, or results that must match Spleeter. Otherwise choose v2.
+
+### Download matrix
+
+v2 installers are 189–224 MB; v1 installers are ~920 MB. Pick your chip (`uname -m`: `arm64` → Apple Silicon, `x86_64` → Intel), then a format — DMG is recommended.
+
+| Version | Mac | DMG (recommended) | ZIP |
+| --- | --- | --- | --- |
+| **v2.0.0** | Apple Silicon (arm64) | [Download](https://github.com/zrmpop/VocalSeparator/releases/download/v2.0.0/VocalPeel-v2-macOS-arm64.dmg) | [Download](https://github.com/zrmpop/VocalSeparator/releases/download/v2.0.0/VocalPeel-v2-macOS-arm64.zip) |
+| **v2.0.0** | Intel (x86_64) | [Download](https://github.com/zrmpop/VocalSeparator/releases/download/v2.0.0/VocalPeel-v2-macOS-x86_64.dmg) | [Download](https://github.com/zrmpop/VocalSeparator/releases/download/v2.0.0/VocalPeel-v2-macOS-x86_64.zip) |
+| **v1.0.1** | Apple Silicon (arm64) | [Download](https://github.com/zrmpop/VocalSeparator/releases/download/v1.0.0/VocalPeel-macOS-arm64.dmg) | [Download](https://github.com/zrmpop/VocalSeparator/releases/download/v1.0.0/VocalPeel-macOS-arm64.zip) |
+| **v1.0.1** | Intel (x86_64) | [Download](https://github.com/zrmpop/VocalSeparator/releases/download/v1.0.0/VocalPeel-macOS-x86_64.dmg) | [Download](https://github.com/zrmpop/VocalSeparator/releases/download/v1.0.0/VocalPeel-macOS-x86_64.zip) |
+
+All builds are ad-hoc signed; if macOS blocks the first launch, right-click → **Open**. v1 is never removed or overwritten.
+
+### Source code by version
+
+No separate repository is needed — each version's source is frozen at a git tag and can be downloaded as a zip:
+
+| Tag | Contents |
+| --- | --- |
+| [`v2.0.0`](https://github.com/zrmpop/VocalSeparator/archive/refs/tags/v2.0.0.zip) | current ONNX/Demucs source (this README) |
+| [`v1.0.1`](https://github.com/zrmpop/VocalSeparator/archive/refs/tags/v1.0.1.zip) | final Spleeter source matching the v1 installers |
+| [`v1.0.0`](https://github.com/zrmpop/VocalSeparator/archive/refs/tags/v1.0.0.zip) | original first-release source (before the engine was bundled) |
+
+> The `v1.0.0` release hosts the 1.0.1 installers, but its auto-generated "Source code" archive points to the earlier `v1.0.0` tag. For the exact 1.0.1 source, use tag `v1.0.1` above.
 
 ## Features
 
@@ -23,7 +67,7 @@
 
 ## Quick start
 
-1. Pick the right build for your Mac:
+1. Grab the installer from the [download matrix above](#which-version-should-i-download), then pick the right architecture:
 
    | App | CPU | How to run |
    | --- | --- | --- |
@@ -121,10 +165,12 @@ For Intel, repeat in an x86_64 Python environment (Rosetta-installed Python work
 
 For development without packaging: `.venv/bin/python app.py`
 
+> Building v1 from source? Check out tag `v1.0.1` first — the build steps differ (conda-pack Spleeter engine, 2/4/5-stem models).
+
 ## Known limitations
 
 - CPU inference only: CoreML fails to compile one operator in the exported graph, so the GPU path is disabled. CPU is still fast (~25 s / 3-min song on M-series).
-- The fp16 model produces 4 or 6 stems; the 2/5-stem Spleeter presets from v1 are gone.
+- The fp16 model produces 4 or 6 stems; the 2/5-stem Spleeter presets from v1 are gone here. If you need them, [download v1](#which-version-should-i-download).
 - Apps are ad-hoc signed and not notarized — first launch requires right-click → Open.
 - Bundled ffmpeg/ffprobe are minimal x86_64 binaries; video decoding works via Rosetta on Apple Silicon.
 
@@ -134,6 +180,7 @@ For development without packaging: `.venv/bin/python app.py`
 - [demucs-onnx](https://pypi.org/project/demucs-onnx/) — ONNX export + inference utilities
 - [ONNX Runtime](https://onnxruntime.ai/) — cross-platform inference engine
 - [PyQt5](https://www.riverbankcomputing.com/software/pyqt/) — GUI toolkit
+- [Deezer Spleeter](https://github.com/deezer/spleeter) — engine used by the legacy v1 builds
 
 Author: [zrmpop](https://github.com/zrmpop) · Project: https://github.com/zrmpop/VocalSeparator
 

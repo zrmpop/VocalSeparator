@@ -4,11 +4,55 @@
 [![引擎](https://img.shields.io/badge/engine-Demucs%20ONNX-green)](https://github.com/facebookresearch/demucs)
 [![许可](https://img.shields.io/badge/license-MIT-orange)](LICENSE)
 
-**VocalPeel v2** 是一个轻量 macOS 本地音轨分离工具：拖入音频或视频，选择 4/6 轨，即可在本机导出干净音轨。完全离线、无需 Conda、无需下载模型、不上传云端。整个 App 约 350 MB（v1 约 920 MB）。
+**VocalPeel v2** 是一个轻量 macOS 本地音轨分离工具：拖入音频或视频，选择 4/6 轨，即可在本机导出干净音轨。完全离线、无需 Conda、无需下载模型、不上传云端。整个 App 约 350 MB（v1 约 920 MB）。**v1 与 v2 均保留下载**，请先看下方「选择下载哪个版本」。
 
 [English README](README.md)
 
 ![界面截图](preview_zh.png)
+
+## 选择下载哪个版本？
+
+[Releases 页面](https://github.com/zrmpop/VocalSeparator/releases) 上保留两个版本：**绝大多数用户推荐 v2**；需要 Spleeter 2/5 轨预设的用户仍可下载 v1。
+
+| | **v2.0.0（推荐）** | **v1.0.1（旧版）** |
+| --- | --- | --- |
+| 分离引擎 | Demucs `htdemucs_6s`（ONNX Runtime） | Deezer Spleeter（TensorFlow 1.15，conda-pack） |
+| 安装包体积 | 约 190–225 MB | 约 915–930 MB |
+| 首次启动 | 直接使用，无需解压 | 解压约 1.8 GB 引擎（约 1 分钟） |
+| Apple Silicon | 全原生，无需 Rosetta | 界面原生，引擎需 Rosetta 2 |
+| 分离轨数 | 4 轨（人声/鼓/贝斯/其他）或 6 轨（+吉他/钢琴） | 2 轨（人声/伴奏）、4 轨、5 轨（+钢琴） |
+| 分离质量 | 更强（Demucs v4） | Spleeter 基线 |
+| 速度（3–4 分钟歌曲） | CPU 约 25–40 秒 | 较慢，且首次需解压 |
+| 离线 | 是，引擎与模型均内置 | 是，引擎与模型均内置 |
+| Release 页面 | [v2.0.0](https://github.com/zrmpop/VocalSeparator/releases/tag/v2.0.0) | [v1.0.0](https://github.com/zrmpop/VocalSeparator/releases/tag/v1.0.0) |
+| 源码 tag | `v2.0.0` | `v1.0.1` |
+
+**只有以下情况才选 v1**：需要现成的「人声 + 伴奏」两轨（做伴奏/K 歌最直接）、需要 5 轨钢琴预设，或结果必须与 Spleeter 保持一致。其他情况一律选 v2。
+
+### 下载清单
+
+v2 安装包 189–224 MB，v1 约 920 MB。先确认芯片（终端 `uname -m`：`arm64` → Apple Silicon，`x86_64` → Intel），再选格式，推荐 DMG。
+
+| 版本 | 适用 Mac | DMG（推荐） | ZIP |
+| --- | --- | --- | --- |
+| **v2.0.0** | Apple Silicon（arm64） | [下载](https://github.com/zrmpop/VocalSeparator/releases/download/v2.0.0/VocalPeel-v2-macOS-arm64.dmg) | [下载](https://github.com/zrmpop/VocalSeparator/releases/download/v2.0.0/VocalPeel-v2-macOS-arm64.zip) |
+| **v2.0.0** | Intel（x86_64） | [下载](https://github.com/zrmpop/VocalSeparator/releases/download/v2.0.0/VocalPeel-v2-macOS-x86_64.dmg) | [下载](https://github.com/zrmpop/VocalSeparator/releases/download/v2.0.0/VocalPeel-v2-macOS-x86_64.zip) |
+| **v1.0.1** | Apple Silicon（arm64） | [下载](https://github.com/zrmpop/VocalSeparator/releases/download/v1.0.0/VocalPeel-macOS-arm64.dmg) | [下载](https://github.com/zrmpop/VocalSeparator/releases/download/v1.0.0/VocalPeel-macOS-arm64.zip) |
+| **v1.0.1** | Intel（x86_64） | [下载](https://github.com/zrmpop/VocalSeparator/releases/download/v1.0.0/VocalPeel-macOS-x86_64.dmg) | [下载](https://github.com/zrmpop/VocalSeparator/releases/download/v1.0.0/VocalPeel-macOS-x86_64.zip) |
+
+所有包均为 ad-hoc 签名；首次启动如被系统拦截，右键 → 打开。v1 不会删除或被覆盖。
+
+### 各版本源码
+
+**无需另建仓库** —— 每个版本的源码都固定在 git tag 上，可直接下载压缩包：
+
+| Tag | 内容 |
+| --- | --- |
+| [`v2.0.0`](https://github.com/zrmpop/VocalSeparator/archive/refs/tags/v2.0.0.zip) | 当前 ONNX/Demucs 源码（即本文档） |
+| [`v1.0.1`](https://github.com/zrmpop/VocalSeparator/archive/refs/tags/v1.0.1.zip) | 与 v1 安装包对应的最终 Spleeter 源码 |
+| [`v1.0.0`](https://github.com/zrmpop/VocalSeparator/archive/refs/tags/v1.0.0.zip) | 最初发布版源码（尚未内置引擎） |
+
+> 注意：`v1.0.0` 这个 Release 里挂的是 1.0.1 的安装包，但页面自动生成的 "Source code" 归档指向更早的 `v1.0.0` tag。要 1.0.1 的准确源码，请用上表的 `v1.0.1` tag。
 
 ## 功能特点
 
@@ -23,7 +67,7 @@
 
 ## 快速开始
 
-1. 按芯片选择对应版本：
+1. 从上文「下载清单」取得安装包，再按芯片选择：
 
    | App | 适用 CPU | 运行方式 |
    | --- | --- | --- |
@@ -121,10 +165,12 @@ Intel 版在 x86_64 Python 环境中重复以上步骤（可用 Rosetta 下安�
 
 开发模式直接运行：`.venv/bin/python app.py`
 
+> 想从源码构建 v1？先切到 `v1.0.1` tag，其构建流程不同（conda-pack Spleeter 引擎、2/4/5 轨模型）。
+
 ## 已知限制
 
 - 仅 CPU 推理：CoreML 在导出图的一个算子上编译失败，因此禁用 GPU 路径；CPU 速度仍然可观（M 系列约 25 秒/3 分钟歌曲）。
-- fp16 模型只提供 4 轨或 6 轨；v1 的 Spleeter 2/5 轨预设已移除。
+- fp16 模型只提供 4 轨或 6 轨；v1 的 Spleeter 2/5 轨预设已移除。需要的话请见上文「选择下载哪个版本」下载 v1。
 - App 为 ad-hoc 签名、未公证，首次运行需右键 → 打开。
 - 内置 ffmpeg/ffprobe 是精简的 x86_64 二进制，Apple Silicon 上通过 Rosetta 处理视频。
 
@@ -134,6 +180,7 @@ Intel 版在 x86_64 Python 环境中重复以上步骤（可用 Rosetta 下安�
 - [demucs-onnx](https://pypi.org/project/demucs-onnx/) — ONNX 导出与推理工具
 - [ONNX Runtime](https://onnxruntime.ai/) — 跨平台推理引擎
 - [PyQt5](https://www.riverbankcomputing.com/software/pyqt/) — GUI 框架
+- [Deezer Spleeter](https://github.com/deezer/spleeter) — 旧版 v1 所用引擎
 
 作者：[zrmpop](https://github.com/zrmpop) · 项目：https://github.com/zrmpop/VocalSeparator
 
