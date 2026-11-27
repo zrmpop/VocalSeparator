@@ -1,0 +1,16 @@
+# 本地环境与打包中间产物
+.venv/
+build/
+dist/
+outputs/
+__pycache__/
+*.pyc
+*.spec
+*.iconset/
+
+# 大文件不入库：App 与模型请通过 GitHub Releases 分发
+*.app/
+models/
+
+# macOS
+.DS_Store
