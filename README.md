@@ -4,7 +4,7 @@
 [![Engine](https://img.shields.io/badge/engine-Demucs%20ONNX-green)](https://github.com/facebookresearch/demucs)
 [![License](https://img.shields.io/badge/license-MIT-orange)](LICENSE)
 
-**VocalPeel v2** is a lightweight native macOS app for local audio stem separation. Drag in audio or video, choose 4 or 6 stems, and export clean tracks — fully offline, no Conda, no downloads, no cloud. The whole app is ~350 MB (down from ~920 MB in v1). **Both v1 and v2 stay available** — see [Which version should I download?](#which-version-should-i-download).
+**VocalPeel v2** is a lightweight native macOS app for local audio stem separation. Drag in audio or video, choose 4 or 6 stems, and export clean tracks — fully offline, no Conda, no downloads, no cloud. The whole app is ~350 MB (down from ~920 MB in v1). **All three releases stay available** — see [Which version should I download?](#which-version-should-i-download).
 
 [中文说明 (Chinese)](README_CN.md)
 
@@ -12,47 +12,51 @@
 
 ## Which version should I download?
 
-Two releases are kept on the [Releases page](https://github.com/zrmpop/VocalSeparator/releases): **v2 is recommended for almost everyone**, while v1 remains downloadable for users who need the Spleeter 2/5-stem presets.
+Three releases are kept on the [Releases page](https://github.com/zrmpop/VocalSeparator/releases), one per git tag: **2.0.0 (recommended)**, **1.0.1 (legacy Spleeter with a built-in engine)** and **1.0.0 (the original release, archived)**.
 
 | | **v2.0.0 — recommended** | **v1.0.1 — legacy** |
 | --- | --- | --- |
 | Separation engine | Demucs `htdemucs_6s` on ONNX Runtime | Deezer Spleeter on TensorFlow 1.15 (conda-pack) |
-| Installer size | ~190–225 MB | ~915–930 MB |
+| Installer size | 189–224 MB | 913–929 MB |
 | First launch | instant, nothing to unpack | unpacks a ~1.8 GB engine (~1 min) |
 | Apple Silicon | fully native, no Rosetta | native GUI, engine runs under Rosetta 2 |
 | Stems | 4 (vocals/drums/bass/other) or 6 (+guitar/piano) | 2 (vocals/accompaniment), 4, 5 (+piano) |
 | Separation quality | stronger (Demucs v4) | Spleeter baseline |
 | Speed (3–4 min song) | ~25–40 s on CPU | slower, plus a one-time extraction |
 | Offline | yes — engine and model bundled | yes — engine and models bundled |
-| Release page | [v2.0.0](https://github.com/zrmpop/VocalSeparator/releases/tag/v2.0.0) | [v1.0.0](https://github.com/zrmpop/VocalSeparator/releases/tag/v1.0.0) |
+| Release page | [v2.0.0](https://github.com/zrmpop/VocalSeparator/releases/tag/v2.0.0) | [v1.0.1](https://github.com/zrmpop/VocalSeparator/releases/tag/v1.0.1) |
 | Source tag | `v2.0.0` | `v1.0.1` |
 
-**Choose v1 only if** you need a ready-made vocals + accompaniment pair (2 stems), the 5-stem piano preset, or results that must match Spleeter. Otherwise choose v2.
+**Choose 1.0.1 only if** you need a ready-made vocals + accompaniment pair (2 stems), the 5-stem piano preset, or results that must match Spleeter. Otherwise choose v2.
+
+### 1.0.0 — original release (archived)
+
+[**v1.0.0**](https://github.com/zrmpop/VocalSeparator/releases/tag/v1.0.0) is the very first build. It bundles the 2/4/5-stem models (~417 MB) but **no separation engine**: you must install Conda + Spleeter yourself and point `SPLEETER_BIN` at it. Installers are ~410 MB. It is kept for archival and reproducibility only — **not recommended for actual use**; use 1.0.1 or 2.0.0 instead. Source: tag `v1.0.0` (`341b530`).
 
 ### Download matrix
 
-v2 installers are 189–224 MB; v1 installers are ~920 MB. Pick your chip (`uname -m`: `arm64` → Apple Silicon, `x86_64` → Intel), then a format — DMG is recommended.
+Installer sizes: v2 189–224 MB · 1.0.1 913–929 MB · 1.0.0 409–417 MB. Pick your chip (`uname -m`: `arm64` → Apple Silicon, `x86_64` → Intel), then a format — DMG is recommended.
 
 | Version | Mac | DMG (recommended) | ZIP |
 | --- | --- | --- | --- |
 | **v2.0.0** | Apple Silicon (arm64) | [Download](https://github.com/zrmpop/VocalSeparator/releases/download/v2.0.0/VocalPeel-v2-macOS-arm64.dmg) | [Download](https://github.com/zrmpop/VocalSeparator/releases/download/v2.0.0/VocalPeel-v2-macOS-arm64.zip) |
 | **v2.0.0** | Intel (x86_64) | [Download](https://github.com/zrmpop/VocalSeparator/releases/download/v2.0.0/VocalPeel-v2-macOS-x86_64.dmg) | [Download](https://github.com/zrmpop/VocalSeparator/releases/download/v2.0.0/VocalPeel-v2-macOS-x86_64.zip) |
-| **v1.0.1** | Apple Silicon (arm64) | [Download](https://github.com/zrmpop/VocalSeparator/releases/download/v1.0.0/VocalPeel-macOS-arm64.dmg) | [Download](https://github.com/zrmpop/VocalSeparator/releases/download/v1.0.0/VocalPeel-macOS-arm64.zip) |
-| **v1.0.1** | Intel (x86_64) | [Download](https://github.com/zrmpop/VocalSeparator/releases/download/v1.0.0/VocalPeel-macOS-x86_64.dmg) | [Download](https://github.com/zrmpop/VocalSeparator/releases/download/v1.0.0/VocalPeel-macOS-x86_64.zip) |
+| **v1.0.1** | Apple Silicon (arm64) | [Download](https://github.com/zrmpop/VocalSeparator/releases/download/v1.0.1/VocalPeel-macOS-arm64.dmg) | [Download](https://github.com/zrmpop/VocalSeparator/releases/download/v1.0.1/VocalPeel-macOS-arm64.zip) |
+| **v1.0.1** | Intel (x86_64) | [Download](https://github.com/zrmpop/VocalSeparator/releases/download/v1.0.1/VocalPeel-macOS-x86_64.dmg) | [Download](https://github.com/zrmpop/VocalSeparator/releases/download/v1.0.1/VocalPeel-macOS-x86_64.zip) |
+| **v1.0.0** (archived) | Apple Silicon (arm64) | [Download](https://github.com/zrmpop/VocalSeparator/releases/download/v1.0.0/VocalPeel-1.0.0-macOS-arm64.dmg) | [Download](https://github.com/zrmpop/VocalSeparator/releases/download/v1.0.0/VocalPeel-1.0.0-macOS-arm64.zip) |
+| **v1.0.0** (archived) | Intel (x86_64) | [Download](https://github.com/zrmpop/VocalSeparator/releases/download/v1.0.0/VocalPeel-1.0.0-macOS-x86_64.dmg) | [Download](https://github.com/zrmpop/VocalSeparator/releases/download/v1.0.0/VocalPeel-1.0.0-macOS-x86_64.zip) |
 
-All builds are ad-hoc signed; if macOS blocks the first launch, right-click → **Open**. v1 is never removed or overwritten.
+> 1.0.0 builds contain **no separation engine** (see the note above). All builds are ad-hoc signed; if macOS blocks the first launch, right-click → **Open**.
 
 ### Source code by version
 
-No separate repository is needed — each version's source is frozen at a git tag and can be downloaded as a zip:
+No separate repository is needed — each release has a matching git tag whose source can be downloaded as a zip:
 
-| Tag | Contents |
-| --- | --- |
-| [`v2.0.0`](https://github.com/zrmpop/VocalSeparator/archive/refs/tags/v2.0.0.zip) | current ONNX/Demucs source (this README) |
-| [`v1.0.1`](https://github.com/zrmpop/VocalSeparator/archive/refs/tags/v1.0.1.zip) | final Spleeter source matching the v1 installers |
-| [`v1.0.0`](https://github.com/zrmpop/VocalSeparator/archive/refs/tags/v1.0.0.zip) | original first-release source (before the engine was bundled) |
-
-> The `v1.0.0` release hosts the 1.0.1 installers, but its auto-generated "Source code" archive points to the earlier `v1.0.0` tag. For the exact 1.0.1 source, use tag `v1.0.1` above.
+| Tag | Release | Contents |
+| --- | --- | --- |
+| [`v2.0.0`](https://github.com/zrmpop/VocalSeparator/archive/refs/tags/v2.0.0.zip) | [2.0.0](https://github.com/zrmpop/VocalSeparator/releases/tag/v2.0.0) | current ONNX/Demucs source (this README) |
+| [`v1.0.1`](https://github.com/zrmpop/VocalSeparator/archive/refs/tags/v1.0.1.zip) | [1.0.1](https://github.com/zrmpop/VocalSeparator/releases/tag/v1.0.1) | final Spleeter source with the bundled engine |
+| [`v1.0.0`](https://github.com/zrmpop/VocalSeparator/archive/refs/tags/v1.0.0.zip) | [1.0.0](https://github.com/zrmpop/VocalSeparator/releases/tag/v1.0.0) | original first-release source (no bundled engine) |
 
 ## Features
 
@@ -165,12 +169,12 @@ For Intel, repeat in an x86_64 Python environment (Rosetta-installed Python work
 
 For development without packaging: `.venv/bin/python app.py`
 
-> Building v1 from source? Check out tag `v1.0.1` first — the build steps differ (conda-pack Spleeter engine, 2/4/5-stem models).
+> Building an older version from source? Check out tag `v1.0.1` (bundled engine) or `v1.0.0` (original, no engine). Their build steps differ — conda-pack engine or an external Spleeter install, plus 2/4/5-stem models.
 
 ## Known limitations
 
 - CPU inference only: CoreML fails to compile one operator in the exported graph, so the GPU path is disabled. CPU is still fast (~25 s / 3-min song on M-series).
-- The fp16 model produces 4 or 6 stems; the 2/5-stem Spleeter presets from v1 are gone here. If you need them, [download v1](#which-version-should-i-download).
+- The fp16 model produces 4 or 6 stems; the 2/5-stem Spleeter presets from v1 are gone here. If you need them, [download 1.0.1](#which-version-should-i-download).
 - Apps are ad-hoc signed and not notarized — first launch requires right-click → Open.
 - Bundled ffmpeg/ffprobe are minimal x86_64 binaries; video decoding works via Rosetta on Apple Silicon.
 
@@ -180,7 +184,7 @@ For development without packaging: `.venv/bin/python app.py`
 - [demucs-onnx](https://pypi.org/project/demucs-onnx/) — ONNX export + inference utilities
 - [ONNX Runtime](https://onnxruntime.ai/) — cross-platform inference engine
 - [PyQt5](https://www.riverbankcomputing.com/software/pyqt/) — GUI toolkit
-- [Deezer Spleeter](https://github.com/deezer/spleeter) — engine used by the legacy v1 builds
+- [Deezer Spleeter](https://github.com/deezer/spleeter) — engine used by the 1.0.x builds
 
 Author: [zrmpop](https://github.com/zrmpop) · Project: https://github.com/zrmpop/VocalSeparator
 
